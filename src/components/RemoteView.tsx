@@ -1,18 +1,21 @@
-import { useState } from 'react';
-import { Check, Download, Pencil, Trash2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Check, Download, Pencil, Plus, Radio, Smartphone, Trash2 } from 'lucide-react';
 import {
   APConfig,
+  AppExperienceMode,
   ButtonHeight,
   ButtonWidth,
   ConnectionSettings,
   DeviceCategory,
   DualOrientation,
   IRProtocol,
+  IRSignal,
   RemoteButton,
   RemoteDevice,
   TransmissionEntry,
 } from '../types/ir';
-import { createPioneerButtons } from '../data/presets';
+import { createPioneerButtons, SAMPLE_CAPTURED_FRAMES } from '../data/presets';
+import { pollIrLearning, startIrLearning } from '../utils/espClient';
 import { exportStandaloneHtml } from '../utils/espFirmware';
 import { PWAInstallButton } from './PWAInstallButton';
 import { RemoteButtonGrid } from './RemoteButtonGrid';
@@ -33,6 +36,14 @@ interface RemoteViewProps {
   apConfig: APConfig;
   logs: TransmissionEntry[];
   onClearLogs: () => void;
+  appMode: AppExperienceMode;
+  onSwitchAppMode: (mode: AppExperienceMode) => void;
+  onAssignSignal: (
+    deviceId: string,
+    targetButtonId: string | 'new',
+    newButtonLabel: string,
+    signal: { protocol: IRProtocol; code: string; bits: number; raw?: number[] }
+  ) => void;
 }
 
 const PROTOCOLS: IRProtocol[] = ['NEC', 'SAMSUNG', 'SONY', 'RC5', 'RC6', 'LG', 'PANASONIC', 'RAW'];
@@ -63,12 +74,26 @@ export function RemoteView({
   apConfig,
   logs,
   onClearLogs,
+  appMode,
+  onSwitchAppMode,
+  onAssignSignal,
 }: RemoteViewProps) {
   const activeDevice = devices.find((d) => d.id === activeDeviceId) ?? devices[0];
   const [selectedButtonId, setSelectedButtonId] = useState<string>(
     activeDevice?.buttons[0]?.id ?? ''
   );
   const [editMode, setEditMode] = useState(false);
+  const [learnMode, setLearnMode] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [captured, setCaptured] = useState<{
+    protocol: IRProtocol;
+    code: string;
+    bits: number;
+    raw?: number[];
+  } | null>(null);
+  const [hoveredInfo, setHoveredInfo] = useState<{ label: string; signal: IRSignal } | null>(null);
+  const [learnNotice, setLearnNotice] = useState<string | null>(null);
+  const [lastAssignedKey, setLastAssignedKey] = useState<string | null>(null);
   const [txFlash, setTxFlash] = useState(false);
 
   // Add device form state
@@ -85,9 +110,236 @@ export function RemoteView({
   const [newBtnCode, setNewBtnCode] = useState('0x20DF10EF');
   const [newBtnBits, setNewBtnBits] = useState(32);
 
+  useEffect(() => {
+    if (!learnMode || !listening || connection.mode !== 'hardware') return;
+    const timer = window.setInterval(async () => {
+      const res = await pollIrLearning(connection);
+      if (res.ok && res.data?.captured) {
+        setCaptured({
+          protocol: res.data.protocol,
+          code: res.data.code,
+          bits: res.data.bits,
+          raw: res.data.protocol === 'RAW' ? res.data.raw : undefined,
+        });
+        setListening(false);
+        setLearnNotice('Kod odebrany — kliknij przycisk na pilocie, aby go nadpisać.');
+      }
+    }, 800);
+    return () => window.clearInterval(timer);
+  }, [learnMode, listening, connection]);
+
   if (!activeDevice) {
     return null;
   }
+
+  const beginHardwareListen = async () => {
+    if (connection.mode !== 'hardware') {
+      setListening(true);
+      return;
+    }
+    const res = await startIrLearning(connection);
+    if (res.ok) {
+      setListening(true);
+      setLearnNotice('Skieruj oryginalny pilot w odbiornik ESP8266...');
+    } else {
+      setListening(false);
+      setLearnNotice(res.error ?? 'Błąd startu nasłuchu IR w ESP8266.');
+    }
+  };
+
+  const handleToggleLearnMode = async () => {
+    if (learnMode) {
+      setLearnMode(false);
+      setListening(false);
+      setHoveredInfo(null);
+      return;
+    }
+    setEditMode(false);
+    setLearnMode(true);
+    setLearnNotice(null);
+    await beginHardwareListen();
+  };
+
+  const handleLearnButtonClick = async (btn: RemoteButton, part: 'primary' | 'secondary') => {
+    if (!captured) {
+      setLearnNotice('Najpierw odbierz sygnał IR (lub wybierz próbkę powyżej).');
+      return;
+    }
+    const targetId = btn.role === 'dual' ? `${btn.id}::${part}` : btn.id;
+    onAssignSignal(activeDevice.id, targetId, '', captured);
+
+    const partText =
+      btn.role === 'dual'
+        ? ` (${part === 'primary' ? btn.primaryLabel || '+' : btn.secondaryLabel || '-'})`
+        : '';
+    setLastAssignedKey(btn.role === 'dual' ? targetId : btn.id);
+    window.setTimeout(() => setLastAssignedKey(null), 900);
+
+    setTxFlash(true);
+    window.setTimeout(() => setTxFlash(false), 180);
+
+    setLearnNotice(`Nadpisano: ${btn.label}${partText} → ${captured.code}`);
+    setCaptured(null);
+
+    if (connection.mode === 'hardware') {
+      await beginHardwareListen();
+    } else {
+      setListening(true);
+    }
+  };
+
+  const renderRemoteHeaderAndLearnStrip = (editLabel: string) => (
+    <>
+      <div className="flex items-center justify-between gap-2 pb-4 border-b border-zinc-800">
+        <div className="min-w-0 flex-1">
+          {learnMode ? (
+            captured ? (
+              <>
+                <div className="text-[11px] font-semibold text-emerald-400 truncate">
+                  {activeDevice.name} · Odebrano kod
+                </div>
+                <div className="font-mono text-sm font-semibold text-white truncate">
+                  {captured.protocol} · {captured.code} ({captured.bits}b)
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="text-[11px] font-semibold text-orange-400 truncate">
+                  {activeDevice.name} · Uczenie IR
+                </div>
+                <div className="text-xs text-zinc-300 truncate">
+                  {listening
+                    ? connection.mode === 'hardware'
+                      ? 'Nasłuch ESP8266... naciśnij pilot'
+                      : 'Wybierz próbkę lub odbierz kod'
+                    : 'Gotowy do przypisania kodu'}
+                </div>
+              </>
+            )
+          ) : (
+            <>
+              <div className="font-display text-base font-semibold text-white truncate">
+                {activeDevice.name}
+              </div>
+              <div className="text-xs text-zinc-400 truncate">
+                {activeDevice.brand} · {activeDevice.room}
+              </div>
+            </>
+          )}
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          {appMode === 'pilot' && editMode && devices.length > 1 && (
+            <button
+              type="button"
+              onClick={() => onDeleteDevice(activeDevice.id)}
+              aria-label={`Usuń ${activeDevice.name}`}
+              className="min-w-[34px] min-h-[36px] flex items-center justify-center rounded-xl bg-zinc-800 text-red-400 hover:bg-red-950/60 cursor-pointer"
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleToggleLearnMode}
+            className={`min-h-[36px] px-2.5 py-1 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
+              learnMode
+                ? 'bg-emerald-600 text-white'
+                : 'bg-zinc-800 text-zinc-200 hover:bg-zinc-700'
+            }`}
+          >
+            <Radio className="w-3.5 h-3.5" />
+            <span>{learnMode ? 'Zakończ' : 'Uczenie IR'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setLearnMode(false);
+              setListening(false);
+              setHoveredInfo(null);
+              setEditMode((v) => !v);
+            }}
+            className={`min-h-[36px] px-2.5 py-1 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
+              editMode
+                ? 'bg-orange-600 text-white'
+                : 'bg-zinc-800 text-zinc-200 hover:bg-zinc-700'
+            }`}
+          >
+            {editMode ? <Check className="w-3.5 h-3.5" /> : <Pencil className="w-3.5 h-3.5" />}
+            <span>{editMode ? 'Gotowe' : editLabel}</span>
+          </button>
+          <span
+            aria-hidden="true"
+            className={`w-2.5 h-2.5 rounded-full transition-colors duration-150 ${
+              txFlash
+                ? 'bg-orange-500 shadow-[0_0_12px_#ea580c]'
+                : learnMode && listening
+                  ? 'bg-emerald-400'
+                  : 'bg-zinc-700'
+            }`}
+          />
+        </div>
+      </div>
+
+      {learnMode && (
+        <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-3 space-y-2">
+          <div className="flex items-center justify-between gap-2 text-xs">
+            {hoveredInfo ? (
+              <div className="min-w-0">
+                <span className="text-zinc-400">Kod przycisku </span>
+                <span className="font-semibold text-white">{hoveredInfo.label}</span>
+                <span className="text-zinc-400">: </span>
+                <span className="font-mono text-orange-400">
+                  {hoveredInfo.signal.protocol} · {hoveredInfo.signal.code} ({hoveredInfo.signal.bits}b)
+                </span>
+              </div>
+            ) : (
+              <span className="text-zinc-300 truncate">
+                {learnNotice ??
+                  (captured
+                    ? 'Kliknij przycisk na pilocie, aby nadpisać jego kod.'
+                    : 'Najedź na przycisk, aby podejrzeć przypisany kod.')}
+              </span>
+            )}
+            {connection.mode === 'hardware' && (
+              <button
+                type="button"
+                onClick={beginHardwareListen}
+                className="px-2 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-[11px] font-medium text-zinc-200 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                Nasłuchuj
+              </button>
+            )}
+          </div>
+
+          {connection.mode === 'preview' && (
+            <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-zinc-800/80">
+              <span className="text-[10px] text-zinc-500">Testowy odbiór:</span>
+              {SAMPLE_CAPTURED_FRAMES.map((sample) => (
+                <button
+                  key={sample.code}
+                  type="button"
+                  onClick={() => {
+                    setCaptured({
+                      protocol: sample.protocol,
+                      code: sample.code,
+                      bits: sample.bits,
+                      raw: sample.raw,
+                    });
+                    setListening(false);
+                    setLearnNotice('Kliknij przycisk poniżej, aby nadpisać jego kod.');
+                  }}
+                  className="px-2 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-[10px] font-medium text-zinc-200 cursor-pointer"
+                >
+                  {sample.name}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </>
+  );
 
   const selectedButton =
     activeDevice.buttons.find((b) => b.id === selectedButtonId) ?? activeDevice.buttons[0] ?? null;
@@ -195,6 +447,138 @@ export function RemoteView({
     a.click();
     URL.revokeObjectURL(url);
   };
+
+  if (appMode === 'pilot') {
+    const lastLog = logs[0] ?? null;
+    return (
+      <div className="max-w-[420px] mx-auto space-y-4">
+        {/* Pasek wyboru urządzenia + dodawanie nowego */}
+        <div className="flex items-center gap-2 overflow-x-auto pb-1">
+          {devices.map((dev) => {
+            const isActive = dev.id === activeDevice.id;
+            return (
+              <button
+                key={dev.id}
+                type="button"
+                onClick={() => {
+                  onSelectDevice(dev.id);
+                  setSelectedButtonId(dev.buttons[0]?.id ?? '');
+                }}
+                className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                  isActive
+                    ? 'bg-zinc-900 text-white'
+                    : 'bg-white text-zinc-700 border border-zinc-200 hover:bg-zinc-50'
+                }`}
+              >
+                {dev.name}
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setShowAddDevice((v) => !v)}
+            className="min-h-[40px] px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 bg-white text-orange-600 border border-zinc-200 hover:bg-orange-50 flex items-center gap-1 cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>{showAddDevice ? 'Anuluj' : 'Dodaj'}</span>
+          </button>
+        </div>
+
+        {showAddDevice && (
+          <form
+            onSubmit={handleCreateDevice}
+            className="bg-white border border-zinc-200 rounded-2xl p-4 space-y-3"
+          >
+            <div className="text-sm font-semibold text-zinc-900">Nowy pilot</div>
+            <input
+              type="text"
+              required
+              placeholder="Nazwa (np. Telewizor)"
+              value={newDevName}
+              onChange={(e) => setNewDevName(e.target.value)}
+              className="w-full min-h-[44px] px-3 py-2 text-sm border border-zinc-300 rounded-xl focus:outline-none focus:border-orange-600"
+            />
+            <div className="grid grid-cols-2 gap-2">
+              <select
+                value={newDevCategory}
+                onChange={(e) =>
+                  setNewDevCategory(e.target.value as DeviceCategory | 'hifi_4col')
+                }
+                className="min-h-[44px] px-2.5 py-2 text-sm border border-zinc-300 rounded-xl bg-white focus:outline-none focus:border-orange-600"
+              >
+                <option value="tv">Telewizor / Dekoder</option>
+                <option value="hifi_4col">Wieża Hi-Fi (4 kolumny)</option>
+                <option value="ac">Klimatyzacja</option>
+                <option value="audio">Audio / Soundbar</option>
+                <option value="custom">Inne urządzenie</option>
+              </select>
+              <input
+                type="text"
+                placeholder="Marka"
+                value={newDevBrand}
+                onChange={(e) => setNewDevBrand(e.target.value)}
+                className="min-h-[44px] px-3 py-2 text-sm border border-zinc-300 rounded-xl focus:outline-none focus:border-orange-600"
+              />
+            </div>
+            <button
+              type="submit"
+              className="w-full min-h-[44px] py-2 text-sm font-semibold text-white bg-zinc-900 hover:bg-zinc-800 rounded-xl cursor-pointer"
+            >
+              Utwórz pilota
+            </button>
+          </form>
+        )}
+
+        {/* Fizyczny pilot mobilny */}
+        <div className="w-full bg-zinc-900 text-zinc-100 rounded-[28px] p-5 border border-zinc-800 shadow-lg space-y-4">
+          {renderRemoteHeaderAndLearnStrip('Edytuj')}
+
+          {activeDevice.category === 'ac' && activeDevice.acState && (
+            <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-4">
+              <div className="flex items-baseline justify-between">
+                <span className="font-mono text-4xl font-semibold text-white tabular-nums">
+                  {activeDevice.acState.power ? `${activeDevice.acState.temp}°C` : 'WYŁ.'}
+                </span>
+                <span className="text-xs font-medium text-zinc-400">
+                  {activeDevice.acState.mode}
+                </span>
+              </div>
+              <div className="mt-3 pt-3 border-t border-zinc-800 flex items-center justify-between text-xs text-zinc-400">
+                <span>Nawiew: {activeDevice.acState.fan}</span>
+                <span>Żaluzje: {activeDevice.acState.swing ? 'Ruchome' : 'Stałe'}</span>
+              </div>
+            </div>
+          )}
+
+          <RemoteButtonGrid
+            buttons={activeDevice.buttons}
+            editMode={editMode}
+            selectedButtonId={selectedButton?.id ?? ''}
+            onSelectButton={setSelectedButtonId}
+            onPressButton={triggerSend}
+            onReorderButtons={(from, to) => onReorderButtons(activeDevice.id, from, to)}
+            onUpdateButton={(btn) => onUpdateButton(activeDevice.id, btn)}
+            onDeleteButton={(btnId) => onDeleteButton(activeDevice.id, btnId)}
+            onAddButton={(btn) => onAddButton(activeDevice.id, btn)}
+            learnMode={learnMode}
+            hasCapturedSignal={!!captured}
+            onLearnClick={handleLearnButtonClick}
+            onHoverSignal={setHoveredInfo}
+            lastAssignedKey={lastAssignedKey}
+          />
+        </div>
+
+        {lastLog && !editMode && (
+          <div className="bg-white border border-zinc-200 rounded-2xl px-4 py-3 text-xs flex items-center justify-between gap-2">
+            <span className="text-zinc-700 truncate">
+              {lastLog.buttonLabel} · {lastLog.note}
+            </span>
+            <span className="font-mono text-orange-600 shrink-0">{lastLog.signal.code}</span>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -328,6 +712,14 @@ export function RemoteView({
             <PWAInstallButton />
             <button
               type="button"
+              onClick={() => onSwitchAppMode('pilot')}
+              className="w-full min-h-[44px] px-4 py-2 text-xs font-semibold text-white bg-zinc-900 hover:bg-zinc-800 rounded-xl flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            >
+              <Smartphone className="w-4 h-4" />
+              <span>Widok użytkownika (Sam Pilot)</span>
+            </button>
+            <button
+              type="button"
               onClick={handleExportHtml}
               className="w-full min-h-[44px] px-4 py-2 text-xs font-semibold text-zinc-800 bg-zinc-100 hover:bg-zinc-200 rounded-xl flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
@@ -340,38 +732,9 @@ export function RemoteView({
 
       {/* Kolumna środkowa: Fizyczny pilot uniwersalny */}
       <section className="lg:col-span-5 flex justify-center">
-        <div className="w-full max-w-[390px] bg-zinc-900 text-zinc-100 rounded-[28px] p-5 sm:p-6 border border-zinc-800 shadow-lg space-y-5">
-          {/* Górny pasek z diodą IR i przyciskiem edycji układu */}
-          <div className="flex items-center justify-between gap-3 pb-4 border-b border-zinc-800">
-            <div className="min-w-0">
-              <div className="font-display text-base font-semibold text-white truncate">
-                {activeDevice.name}
-              </div>
-              <div className="text-xs text-zinc-400 truncate">
-                {activeDevice.brand} · {activeDevice.room}
-              </div>
-            </div>
-            <div className="flex items-center gap-2.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => setEditMode((v) => !v)}
-                className={`min-h-[36px] px-2.5 py-1 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
-                  editMode
-                    ? 'bg-orange-600 text-white'
-                    : 'bg-zinc-800 text-zinc-200 hover:bg-zinc-700'
-                }`}
-              >
-                {editMode ? <Check className="w-3.5 h-3.5" /> : <Pencil className="w-3.5 h-3.5" />}
-                <span>{editMode ? 'Gotowe' : 'Edytuj układ'}</span>
-              </button>
-              <span
-                aria-hidden="true"
-                className={`w-3 h-3 rounded-full transition-colors duration-150 ${
-                  txFlash ? 'bg-orange-500 shadow-[0_0_12px_#ea580c]' : 'bg-zinc-700'
-                }`}
-              />
-            </div>
-          </div>
+        <div className="w-full max-w-[390px] bg-zinc-900 text-zinc-100 rounded-[28px] p-5 sm:p-6 border border-zinc-800 shadow-lg space-y-4">
+          {/* Górny pasek z diodą IR, uczeniem IR i edycją układu */}
+          {renderRemoteHeaderAndLearnStrip('Edytuj')}
 
           {activeDevice.category === 'ac' && activeDevice.acState && (
             <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-4">
@@ -400,6 +763,11 @@ export function RemoteView({
             onUpdateButton={(btn) => onUpdateButton(activeDevice.id, btn)}
             onDeleteButton={(btnId) => onDeleteButton(activeDevice.id, btnId)}
             onAddButton={(btn) => onAddButton(activeDevice.id, btn)}
+            learnMode={learnMode}
+            hasCapturedSignal={!!captured}
+            onLearnClick={handleLearnButtonClick}
+            onHoverSignal={setHoveredInfo}
+            lastAssignedKey={lastAssignedKey}
           />
         </div>
       </section>

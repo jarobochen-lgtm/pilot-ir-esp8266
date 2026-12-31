@@ -26,7 +26,17 @@ import {
   VolumeX,
   Wind,
 } from 'lucide-react';
-import { ButtonHeight, ButtonRole, ButtonWidth, DualOrientation, RemoteButton } from '../types/ir';
+import {
+  ButtonHeight,
+  ButtonRole,
+  ButtonWidth,
+  DualOrientation,
+  IRProtocol,
+  IRSignal,
+  RemoteButton,
+} from '../types/ir';
+
+const PROTOCOLS: IRProtocol[] = ['NEC', 'SAMSUNG', 'SONY', 'RC5', 'RC6', 'LG', 'PANASONIC', 'RAW'];
 
 interface RemoteButtonGridProps {
   buttons: RemoteButton[];
@@ -39,6 +49,11 @@ interface RemoteButtonGridProps {
   onDeleteButton: (buttonId: string) => void;
   onAddButton: (button: RemoteButton) => void;
   compactText?: boolean;
+  learnMode?: boolean;
+  hasCapturedSignal?: boolean;
+  onLearnClick?: (button: RemoteButton, part: 'primary' | 'secondary') => void;
+  onHoverSignal?: (info: { label: string; signal: IRSignal } | null) => void;
+  lastAssignedKey?: string | null;
 }
 
 const WIDTH_OPTIONS: { id: ButtonWidth; label: string; spanClass: string }[] = [
@@ -148,10 +163,17 @@ export function RemoteButtonGrid({
   onDeleteButton,
   onAddButton,
   compactText = false,
+  learnMode = false,
+  hasCapturedSignal = false,
+  onLearnClick,
+  onHoverSignal,
+  lastAssignedKey = null,
 }: RemoteButtonGridProps) {
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [overIndex, setOverIndex] = useState<number | null>(null);
   const [swapSourceId, setSwapSourceId] = useState<string | null>(null);
+  const [showIrCodes, setShowIrCodes] = useState(false);
+  const [hoveredKey, setHoveredKey] = useState<string | null>(null);
 
   const selectedIndex = buttons.findIndex((b) => b.id === selectedButtonId);
   const selectedButton = selectedIndex >= 0 ? buttons[selectedIndex] : buttons[0] ?? null;
@@ -231,6 +253,11 @@ export function RemoteButtonGrid({
             const sLabel = btn.secondaryLabel || '-';
             const isVertical = dualOrientation === 'vertical';
 
+            const pHovered = learnMode && hoveredKey === `${btn.id}::primary`;
+            const sHovered = learnMode && hoveredKey === `${btn.id}::secondary`;
+            const pAssigned = lastAssignedKey === `${btn.id}::primary`;
+            const sAssigned = lastAssignedKey === `${btn.id}::secondary`;
+
             return (
               <div
                 key={btn.id}
@@ -243,17 +270,58 @@ export function RemoteButtonGrid({
               >
                 <button
                   type="button"
-                  onClick={() =>
+                  title={
+                    learnMode
+                      ? `${btn.label} ${pLabel}: ${btn.signal.protocol} ${btn.signal.code} (${btn.signal.bits}b)`
+                      : undefined
+                  }
+                  onMouseEnter={() => {
+                    if (!learnMode) return;
+                    setHoveredKey(`${btn.id}::primary`);
+                    onHoverSignal?.({ label: `${btn.label} ${pLabel}`.trim(), signal: btn.signal });
+                  }}
+                  onMouseLeave={() => {
+                    if (!learnMode) return;
+                    setHoveredKey(null);
+                    onHoverSignal?.(null);
+                  }}
+                  onFocus={() => {
+                    if (!learnMode) return;
+                    setHoveredKey(`${btn.id}::primary`);
+                    onHoverSignal?.({ label: `${btn.label} ${pLabel}`.trim(), signal: btn.signal });
+                  }}
+                  onBlur={() => {
+                    if (!learnMode) return;
+                    setHoveredKey(null);
+                    onHoverSignal?.(null);
+                  }}
+                  onClick={() => {
+                    if (learnMode) {
+                      onLearnClick?.(btn, 'primary');
+                      return;
+                    }
                     onPressButton({
                       ...btn,
                       label: `${btn.label} ${pLabel}`.trim(),
                       role: btn.id === 'ac-temp-dual' ? 'temp_down' : btn.role,
-                    })
-                  }
+                    });
+                  }}
                   aria-label={`${btn.label} ${pLabel}`}
-                  className="flex-1 min-h-[38px] min-w-[38px] rounded-xl bg-zinc-800 hover:bg-zinc-700 active:scale-95 text-white font-semibold text-sm flex items-center justify-center transition-transform cursor-pointer"
+                  className={`flex-1 min-h-[38px] min-w-[38px] rounded-xl bg-zinc-800 hover:bg-zinc-700 active:scale-95 text-white font-semibold text-sm flex flex-col items-center justify-center transition-all cursor-pointer ${
+                    pAssigned
+                      ? 'ring-2 ring-emerald-400 bg-emerald-950/60'
+                      : learnMode && hasCapturedSignal
+                        ? 'ring-1 ring-emerald-500/45 hover:ring-2 hover:ring-emerald-400'
+                        : learnMode
+                          ? 'hover:ring-1 hover:ring-orange-400'
+                          : ''
+                  }`}
                 >
-                  {pLabel === '+' ? (
+                  {pHovered ? (
+                    <span className="text-[9.5px] font-mono text-orange-300 leading-tight px-0.5 truncate max-w-full">
+                      {btn.signal.code}
+                    </span>
+                  ) : pLabel === '+' ? (
                     <Plus className="w-4 h-4" />
                   ) : pLabel === '-' ? (
                     <Minus className="w-4 h-4" />
@@ -272,18 +340,65 @@ export function RemoteButtonGrid({
 
                 <button
                   type="button"
-                  onClick={() =>
+                  title={
+                    learnMode
+                      ? `${btn.label} ${sLabel}: ${btn.secondarySignal!.protocol} ${btn.secondarySignal!.code} (${btn.secondarySignal!.bits}b)`
+                      : undefined
+                  }
+                  onMouseEnter={() => {
+                    if (!learnMode) return;
+                    setHoveredKey(`${btn.id}::secondary`);
+                    onHoverSignal?.({
+                      label: `${btn.label} ${sLabel}`.trim(),
+                      signal: btn.secondarySignal!,
+                    });
+                  }}
+                  onMouseLeave={() => {
+                    if (!learnMode) return;
+                    setHoveredKey(null);
+                    onHoverSignal?.(null);
+                  }}
+                  onFocus={() => {
+                    if (!learnMode) return;
+                    setHoveredKey(`${btn.id}::secondary`);
+                    onHoverSignal?.({
+                      label: `${btn.label} ${sLabel}`.trim(),
+                      signal: btn.secondarySignal!,
+                    });
+                  }}
+                  onBlur={() => {
+                    if (!learnMode) return;
+                    setHoveredKey(null);
+                    onHoverSignal?.(null);
+                  }}
+                  onClick={() => {
+                    if (learnMode) {
+                      onLearnClick?.(btn, 'secondary');
+                      return;
+                    }
                     onPressButton({
                       ...btn,
                       label: `${btn.label} ${sLabel}`.trim(),
                       role: btn.id === 'ac-temp-dual' ? 'temp_up' : btn.role,
                       signal: btn.secondarySignal!,
-                    })
-                  }
+                    });
+                  }}
                   aria-label={`${btn.label} ${sLabel}`}
-                  className="flex-1 min-h-[38px] min-w-[38px] rounded-xl bg-zinc-800 hover:bg-zinc-700 active:scale-95 text-white font-semibold text-sm flex items-center justify-center transition-transform cursor-pointer"
+                  className={`flex-1 min-h-[38px] min-w-[38px] rounded-xl bg-zinc-800 hover:bg-zinc-700 active:scale-95 text-white font-semibold text-sm flex flex-col items-center justify-center transition-all cursor-pointer ${
+                    sAssigned
+                      ? 'ring-2 ring-emerald-400 bg-emerald-950/60'
+                      : learnMode && hasCapturedSignal
+                        ? 'ring-1 ring-emerald-500/45 hover:ring-2 hover:ring-emerald-400'
+                        : learnMode
+                          ? 'hover:ring-1 hover:ring-orange-400'
+                          : ''
+                  }`}
                 >
-                  {sLabel === '+' ? (
+                  {sHovered ? (
+                    <span className="text-[9.5px] font-mono text-orange-300 leading-tight px-0.5 truncate max-w-full">
+                      {btn.secondarySignal!.code}
+                    </span>
+                  ) : sLabel === '+' ? (
                     <Plus className="w-4 h-4" />
                   ) : sLabel === '-' ? (
                     <Minus className="w-4 h-4" />
@@ -307,11 +422,39 @@ export function RemoteButtonGrid({
                 ? 'bg-zinc-700 hover:bg-zinc-600 text-white font-bold'
                 : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-100';
 
+          const isSingleHovered = learnMode && hoveredKey === btn.id;
+          const isSingleAssigned = lastAssignedKey === btn.id;
+
           return (
             <button
               key={btn.id}
               type="button"
               draggable={editMode}
+              title={
+                learnMode && !isSpacer
+                  ? `${btn.label}: ${btn.signal.protocol} ${btn.signal.code} (${btn.signal.bits}b)`
+                  : undefined
+              }
+              onMouseEnter={() => {
+                if (!learnMode || isSpacer) return;
+                setHoveredKey(btn.id);
+                onHoverSignal?.({ label: btn.label, signal: btn.signal });
+              }}
+              onMouseLeave={() => {
+                if (!learnMode) return;
+                setHoveredKey(null);
+                onHoverSignal?.(null);
+              }}
+              onFocus={() => {
+                if (!learnMode || isSpacer) return;
+                setHoveredKey(btn.id);
+                onHoverSignal?.({ label: btn.label, signal: btn.signal });
+              }}
+              onBlur={() => {
+                if (!learnMode) return;
+                setHoveredKey(null);
+                onHoverSignal?.(null);
+              }}
               onDragStart={(e) => {
                 if (!editMode) return;
                 e.dataTransfer.effectAllowed = 'move';
@@ -342,6 +485,10 @@ export function RemoteButtonGrid({
                 setOverIndex(null);
               }}
               onClick={() => {
+                if (learnMode && !editMode) {
+                  if (!isSpacer) onLearnClick?.(btn, 'primary');
+                  return;
+                }
                 if (!editMode) {
                   onPressButton(btn);
                   return;
@@ -365,10 +512,20 @@ export function RemoteButtonGrid({
                   : getButtonHeightClass(btn.height)
               } ${baseStyle} relative ${
                 btn.width === 'quarter' ? 'px-1.5' : 'px-2.5'
-              } py-2 rounded-2xl active:scale-[0.97] transition-all duration-100 flex items-center justify-center gap-1 overflow-hidden cursor-pointer ${
+              } py-2 rounded-2xl active:scale-[0.97] transition-all duration-100 flex ${
+                isSingleHovered ? 'flex-col gap-0.5' : 'items-center gap-1'
+              } items-center justify-center overflow-hidden cursor-pointer ${
                 editMode && isSelected
                   ? 'ring-2 ring-orange-400 ring-offset-2 ring-offset-zinc-900'
                   : ''
+              } ${
+                learnMode && !isSpacer && isSingleAssigned
+                  ? 'ring-2 ring-emerald-400 ring-offset-2 ring-offset-zinc-900'
+                  : learnMode && !isSpacer && hasCapturedSignal
+                    ? 'ring-1 ring-emerald-500/45 hover:ring-2 hover:ring-emerald-400'
+                    : learnMode && !isSpacer
+                      ? 'hover:ring-1 hover:ring-orange-400'
+                      : ''
               } ${
                 editMode && swapSourceId && swapSourceId !== btn.id
                   ? 'outline-1 outline-dashed outline-zinc-500'
@@ -385,7 +542,7 @@ export function RemoteButtonGrid({
                   className="w-3.5 h-3.5 opacity-55 shrink-0"
                 />
               )}
-              {icon}
+              {!isSingleHovered && icon}
               <span
                 className={`${
                   btn.width === 'quarter'
@@ -399,6 +556,11 @@ export function RemoteButtonGrid({
                   ? `${btn.label} (${btn.primaryLabel || '+'} / ${btn.secondaryLabel || '-'})`
                   : btn.label}
               </span>
+              {isSingleHovered && (
+                <span className="text-[9.5px] font-mono text-orange-300 leading-none truncate max-w-full">
+                  {btn.signal.code}
+                </span>
+              )}
             </button>
           );
         })}
@@ -603,6 +765,19 @@ export function RemoteButtonGrid({
                 )}
 
                 <div className="flex items-center gap-1.5 ml-auto">
+                  {selectedButton.role !== 'spacer' && (
+                    <button
+                      type="button"
+                      onClick={() => setShowIrCodes((v) => !v)}
+                      className={`min-h-[38px] px-2.5 text-[11px] font-medium rounded-lg border cursor-pointer ${
+                        showIrCodes
+                          ? 'border-orange-500 text-orange-400 bg-orange-950/40'
+                          : 'text-zinc-200 bg-zinc-800 hover:bg-zinc-700 border-zinc-700'
+                      }`}
+                    >
+                      Kod IR
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={handleQuickAddSpacer}
@@ -640,6 +815,131 @@ export function RemoteButtonGrid({
                   )}
                 </div>
               </div>
+
+              {showIrCodes && selectedButton.role !== 'spacer' && (
+                <div className="pt-2 border-t border-zinc-800 space-y-2.5">
+                  <div className="grid grid-cols-3 gap-2">
+                    <select
+                      aria-label="Protokół IR"
+                      value={selectedButton.signal.protocol}
+                      onChange={(e) =>
+                        onUpdateButton({
+                          ...selectedButton,
+                          signal: {
+                            ...selectedButton.signal,
+                            protocol: e.target.value as IRProtocol,
+                          },
+                        })
+                      }
+                      className="min-h-[36px] px-2 text-[11px] font-mono bg-zinc-900 border border-zinc-700 rounded-lg text-white focus:outline-none focus:border-orange-500"
+                    >
+                      {PROTOCOLS.map((p) => (
+                        <option key={p} value={p}>
+                          {p}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="text"
+                      aria-label="Kod HEX"
+                      value={selectedButton.signal.code}
+                      onChange={(e) =>
+                        onUpdateButton({
+                          ...selectedButton,
+                          signal: { ...selectedButton.signal, code: e.target.value },
+                        })
+                      }
+                      placeholder="0x20DF10EF"
+                      className="min-h-[36px] px-2 text-[11px] font-mono bg-zinc-900 border border-zinc-700 rounded-lg text-white focus:outline-none focus:border-orange-500"
+                    />
+                    <input
+                      type="number"
+                      aria-label="Bity"
+                      min={8}
+                      max={128}
+                      value={selectedButton.signal.bits}
+                      onChange={(e) =>
+                        onUpdateButton({
+                          ...selectedButton,
+                          signal: {
+                            ...selectedButton.signal,
+                            bits: Number(e.target.value) || 32,
+                          },
+                        })
+                      }
+                      className="min-h-[36px] px-2 text-[11px] font-mono bg-zinc-900 border border-zinc-700 rounded-lg text-white focus:outline-none focus:border-orange-500"
+                    />
+                  </div>
+
+                  {selectedButton.role === 'dual' && (
+                    <div className="grid grid-cols-3 gap-2">
+                      <select
+                        aria-label="Protokół IR 2"
+                        value={
+                          selectedButton.secondarySignal?.protocol ??
+                          selectedButton.signal.protocol
+                        }
+                        onChange={(e) =>
+                          onUpdateButton({
+                            ...selectedButton,
+                            secondarySignal: {
+                              protocol: e.target.value as IRProtocol,
+                              code: selectedButton.secondarySignal?.code ?? '0x0',
+                              bits: selectedButton.secondarySignal?.bits ?? 32,
+                            },
+                          })
+                        }
+                        className="min-h-[36px] px-2 text-[11px] font-mono bg-zinc-900 border border-zinc-700 rounded-lg text-white focus:outline-none focus:border-orange-500"
+                      >
+                        {PROTOCOLS.map((p) => (
+                          <option key={p} value={p}>
+                            {p}
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        type="text"
+                        aria-label="Kod HEX 2"
+                        value={selectedButton.secondarySignal?.code ?? '0x0'}
+                        onChange={(e) =>
+                          onUpdateButton({
+                            ...selectedButton,
+                            secondarySignal: {
+                              protocol:
+                                selectedButton.secondarySignal?.protocol ??
+                                selectedButton.signal.protocol,
+                              code: e.target.value,
+                              bits: selectedButton.secondarySignal?.bits ?? 32,
+                            },
+                          })
+                        }
+                        placeholder="Kod 2 (0x...)"
+                        className="min-h-[36px] px-2 text-[11px] font-mono bg-zinc-900 border border-zinc-700 rounded-lg text-white focus:outline-none focus:border-orange-500"
+                      />
+                      <input
+                        type="number"
+                        aria-label="Bity 2"
+                        min={8}
+                        max={128}
+                        value={selectedButton.secondarySignal?.bits ?? 32}
+                        onChange={(e) =>
+                          onUpdateButton({
+                            ...selectedButton,
+                            secondarySignal: {
+                              protocol:
+                                selectedButton.secondarySignal?.protocol ??
+                                selectedButton.signal.protocol,
+                              code: selectedButton.secondarySignal?.code ?? '0x0',
+                              bits: Number(e.target.value) || 32,
+                            },
+                          })
+                        }
+                        className="min-h-[36px] px-2 text-[11px] font-mono bg-zinc-900 border border-zinc-700 rounded-lg text-white focus:outline-none focus:border-orange-500"
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
             </>
           ) : (
             <div className="grid grid-cols-3 gap-2">

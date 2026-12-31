@@ -1,7 +1,16 @@
 import { useState } from 'react';
-import { CheckCircle2, AlertCircle, Eye, EyeOff, RotateCcw, Send } from 'lucide-react';
+import {
+  CheckCircle2,
+  AlertCircle,
+  Download,
+  Eye,
+  EyeOff,
+  RotateCcw,
+  Send,
+  Wifi,
+} from 'lucide-react';
 import { BOARD_PRESETS, DEFAULT_AP_CONFIG } from '../data/presets';
-import { APConfig, BoardPresetId, ConnectionSettings } from '../types/ir';
+import { APConfig, AppExperienceMode, BoardPresetId, ConnectionSettings } from '../types/ir';
 import { pushApConfigToEsp } from '../utils/espClient';
 
 interface ApConfigViewProps {
@@ -9,6 +18,10 @@ interface ApConfigViewProps {
   onChange: (next: APConfig) => void;
   connection: ConnectionSettings;
   onGoToFirmware: () => void;
+  appMode: AppExperienceMode;
+  onSwitchAppMode: (mode: AppExperienceMode) => void;
+  onOpenConnection: () => void;
+  onExportOfflineHtml: () => void;
 }
 
 export function ApConfigView({
@@ -16,6 +29,10 @@ export function ApConfigView({
   onChange,
   connection,
   onGoToFirmware,
+  appMode,
+  onSwitchAppMode,
+  onOpenConnection,
+  onExportOfflineHtml,
 }: ApConfigViewProps) {
   const [showPass, setShowPass] = useState(false);
   const [sending, setSending] = useState(false);
@@ -64,11 +81,42 @@ export function ApConfigView({
   return (
     <form onSubmit={handlePushToEsp} className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
       <div className="lg:col-span-8 space-y-6">
+        {appMode === 'pilot' && (
+          <section className="bg-white border border-zinc-200 rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-zinc-100 flex items-center justify-center shrink-0">
+                <Wifi className="w-5 h-5 text-zinc-800" />
+              </div>
+              <div>
+                <h2 className="font-display text-base font-semibold text-zinc-900">
+                  Połączenie z modułem ESP8266
+                </h2>
+                <p className="text-xs text-zinc-500 mt-0.5">
+                  Tryb:{' '}
+                  <strong className="text-zinc-800">
+                    {connection.mode === 'hardware' ? 'Sprzętowy HTTP' : 'Podgląd lokalny'}
+                  </strong>{' '}
+                  · Adres: <span className="font-mono text-zinc-800">{connection.endpointUrl}</span>
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenConnection}
+              className="min-h-[44px] px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-zinc-900 hover:bg-zinc-800 rounded-xl whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Zmień / Testuj połączenie
+            </button>
+          </section>
+        )}
+
         {/* Sekcja 1: Punkt dostępowy SoftAP */}
         <section className="bg-white border border-zinc-200 rounded-2xl p-6 space-y-5">
           <div className="pb-4 border-b border-zinc-100">
             <h1 className="font-display text-xl font-semibold text-zinc-900">
-              Konfiguracja ESP8266 w trybie Access Point (AP)
+              {appMode === 'pilot'
+                ? 'Ustawienia sieci Wi-Fi ESP8266 (AP) i sprzętu'
+                : 'Konfiguracja ESP8266 w trybie Access Point (AP)'}
             </h1>
             <p className="text-sm text-zinc-500 mt-1">
               ESP8266 tworzy własną sieć Wi-Fi. Połącz telefon z tą siecią, aby sterować pilotem bez routera i internetu.
@@ -413,13 +461,42 @@ export function ApConfigView({
               <span>{sending ? 'Wysyłanie...' : 'Wyślij konfigurację do ESP8266'}</span>
             </button>
 
-            <button
-              type="button"
-              onClick={onGoToFirmware}
-              className="w-full min-h-[44px] px-4 py-2 text-sm font-semibold text-zinc-900 bg-zinc-100 hover:bg-zinc-200 rounded-xl transition-colors cursor-pointer"
-            >
-              Wygeneruj gotowy kod .ino
-            </button>
+            {appMode === 'studio' ? (
+              <>
+                <button
+                  type="button"
+                  onClick={onGoToFirmware}
+                  className="w-full min-h-[44px] px-4 py-2 text-sm font-semibold text-zinc-900 bg-zinc-100 hover:bg-zinc-200 rounded-xl transition-colors cursor-pointer"
+                >
+                  Wygeneruj gotowy kod .ino
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSwitchAppMode('pilot')}
+                  className="w-full min-h-[44px] px-4 py-2 text-xs font-semibold text-zinc-700 bg-white border border-zinc-200 hover:bg-zinc-50 rounded-xl transition-colors cursor-pointer"
+                >
+                  Przełącz na widok: Sam Pilot
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={onExportOfflineHtml}
+                  className="w-full min-h-[44px] px-4 py-2 text-sm font-semibold text-zinc-900 bg-zinc-100 hover:bg-zinc-200 rounded-xl flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>Pobierz pilot offline (HTML)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSwitchAppMode('studio')}
+                  className="w-full min-h-[44px] px-4 py-2 text-xs font-medium text-zinc-600 bg-white border border-zinc-200 hover:bg-zinc-50 rounded-xl transition-colors cursor-pointer"
+                >
+                  Otwórz tryb zaawansowany (Studio .ino)
+                </button>
+              </>
+            )}
 
             <button
               type="button"

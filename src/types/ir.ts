@@ -9,6 +9,7 @@ export type IRProtocol =
   | 'RAW';
 
 export type DeviceCategory = 'tv' | 'ac' | 'audio' | 'stb' | 'custom';
+export type AppExperienceMode = 'pilot' | 'studio';
 
 export type ButtonRole =
   | 'power'

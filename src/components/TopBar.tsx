@@ -1,4 +1,5 @@
 import { Cpu, Radio, SlidersHorizontal, Smartphone, TvMinimal } from 'lucide-react';
+import { AppExperienceMode } from '../types/ir';
 
 export type AppTab = 'remote' | 'learn' | 'ap' | 'firmware' | 'simulator';
 
@@ -7,9 +8,10 @@ interface TopBarProps {
   onSelectTab: (tab: AppTab) => void;
   onOpenConnection: () => void;
   connectionLabel: string;
+  appMode: AppExperienceMode;
 }
 
-const NAV_ITEMS: { id: AppTab; label: string; mobileLabel: string }[] = [
+const STUDIO_NAV_ITEMS: { id: AppTab; label: string; mobileLabel: string }[] = [
   { id: 'remote', label: 'Pilot', mobileLabel: 'Pilot' },
   { id: 'learn', label: 'Uczenie IR', mobileLabel: 'Uczenie' },
   { id: 'ap', label: 'Tryb AP', mobileLabel: 'Tryb AP' },
@@ -17,12 +19,21 @@ const NAV_ITEMS: { id: AppTab; label: string; mobileLabel: string }[] = [
   { id: 'simulator', label: 'Symulator PWA', mobileLabel: 'Symulator' },
 ];
 
+const PILOT_NAV_ITEMS: { id: AppTab; label: string; mobileLabel: string }[] = [
+  { id: 'remote', label: 'Pilot', mobileLabel: 'Pilot' },
+  { id: 'learn', label: 'Uczenie IR', mobileLabel: 'Uczenie IR' },
+  { id: 'ap', label: 'Ustawienia', mobileLabel: 'Ustawienia' },
+];
+
 export function TopBar({
   activeTab,
   onSelectTab,
   onOpenConnection,
   connectionLabel,
+  appMode,
 }: TopBarProps) {
+  const navItems = appMode === 'pilot' ? PILOT_NAV_ITEMS : STUDIO_NAV_ITEMS;
+
   return (
     <>
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-zinc-200">
@@ -32,14 +43,14 @@ export function TopBar({
             onClick={() => onSelectTab('remote')}
             className="font-display text-lg font-bold tracking-tight text-zinc-900 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-orange-600"
           >
-            IR Studio
+            {appMode === 'pilot' ? 'IR Pilot' : 'IR Studio'}
           </button>
 
           <nav
             aria-label="Nawigacja główna"
             className="hidden md:flex items-center gap-7 text-sm font-medium"
           >
-            {NAV_ITEMS.map((item) => {
+            {navItems.map((item) => {
               const isActive = activeTab === item.id;
               return (
                 <button
@@ -80,8 +91,8 @@ export function TopBar({
         aria-label="Nawigacja mobilna"
         className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-zinc-200 pb-safe"
       >
-        <div className="grid grid-cols-5 h-[60px]">
-          {NAV_ITEMS.map((item) => {
+        <div className={`grid ${appMode === 'pilot' ? 'grid-cols-3' : 'grid-cols-5'} h-[60px]`}>
+          {navItems.map((item) => {
             const isActive = activeTab === item.id;
             const Icon =
               item.id === 'remote'

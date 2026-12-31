@@ -7,6 +7,7 @@ import {
 } from './data/presets';
 import {
   APConfig,
+  AppExperienceMode,
   ConnectionSettings,
   EspDeviceInfo,
   IRProtocol,
@@ -15,6 +16,7 @@ import {
   TransmissionEntry,
 } from './types/ir';
 import { sendIrSignal } from './utils/espClient';
+import { exportStandaloneHtml } from './utils/espFirmware';
 import { AppTab, TopBar } from './components/TopBar';
 import { RemoteView } from './components/RemoteView';
 import { LearnView } from './components/LearnView';
@@ -29,7 +31,24 @@ const STORAGE_KEYS = {
   apConfig: 'ir_studio_ap_config_v1',
   connection: 'ir_studio_connection_v1',
   activeDeviceId: 'ir_studio_active_device_v1',
+  appMode: 'ir_studio_app_mode_v1',
 };
+
+function detectInitialAppMode(): AppExperienceMode {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('app') === 'remote') return 'pilot';
+    if (params.get('app') === 'studio') return 'studio';
+    if (window.matchMedia('(display-mode: standalone)').matches) {
+      return 'pilot';
+    }
+    const saved = window.localStorage.getItem(STORAGE_KEYS.appMode);
+    if (saved === 'pilot' || saved === 'studio') return saved;
+  } catch {
+    // ignore
+  }
+  return 'studio';
+}
 
 function loadFromStorage<T>(key: string, fallback: T): T {
   try {
@@ -61,6 +80,7 @@ function loadInitialDevices(): { devices: RemoteDevice[]; activeId: string } {
 
 export default function App() {
   const [initialState] = useState(() => loadInitialDevices());
+  const [appMode, setAppMode] = useState<AppExperienceMode>(() => detectInitialAppMode());
   const [activeTab, setActiveTab] = useState<AppTab>('remote');
   const [devices, setDevices] = useState<RemoteDevice[]>(initialState.devices);
   const [activeDeviceId, setActiveDeviceId] = useState<string>(initialState.activeId);
@@ -74,6 +94,32 @@ export default function App() {
   const [espInfo, setEspInfo] = useState<EspDeviceInfo | null>(null);
   const [isConnOpen, setIsConnOpen] = useState(false);
   const [logs, setLogs] = useState<TransmissionEntry[]>([]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEYS.appMode, appMode);
+    } catch {
+      // ignore
+    }
+  }, [appMode]);
+
+  const handleSwitchAppMode = (nextMode: AppExperienceMode) => {
+    setAppMode(nextMode);
+    if (nextMode === 'pilot' && (activeTab === 'firmware' || activeTab === 'simulator')) {
+      setActiveTab('remote');
+    }
+  };
+
+  const handleExportOfflineHtml = () => {
+    const html = exportStandaloneHtml(devices, apConfig);
+    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'pilot_ir_offline.html';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   useEffect(() => {
     window.localStorage.setItem(STORAGE_KEYS.devices, JSON.stringify(devices));
@@ -238,6 +284,7 @@ export default function App() {
         onSelectTab={setActiveTab}
         onOpenConnection={() => setIsConnOpen(true)}
         connectionLabel={connectionButtonLabel}
+        appMode={appMode}
       />
 
       <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-6 pb-24 md:pb-12">
@@ -258,6 +305,9 @@ export default function App() {
             apConfig={apConfig}
             logs={logs}
             onClearLogs={() => setLogs([])}
+            appMode={appMode}
+            onSwitchAppMode={handleSwitchAppMode}
+            onAssignSignal={handleAssignLearnedSignal}
           />
         )}
 
@@ -275,17 +325,21 @@ export default function App() {
             onChange={setApConfig}
             connection={connection}
             onGoToFirmware={() => setActiveTab('firmware')}
+            appMode={appMode}
+            onSwitchAppMode={handleSwitchAppMode}
+            onOpenConnection={() => setIsConnOpen(true)}
+            onExportOfflineHtml={handleExportOfflineHtml}
           />
         )}
 
-        {activeTab === 'firmware' && (
+        {appMode === 'studio' && activeTab === 'firmware' && (
           <FirmwareView
             apConfig={apConfig}
             onGoToApConfig={() => setActiveTab('ap')}
           />
         )}
 
-        {activeTab === 'simulator' && (
+        {appMode === 'studio' && activeTab === 'simulator' && (
           <SimulatorView
             devices={devices}
             activeDeviceId={activeDeviceId}
