@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, Download, Pencil, Plus, Radio, Smartphone, Trash2 } from 'lucide-react';
+import { Check, Copy, Download, Pencil, Plus, Radio, RotateCcw, Smartphone, Trash2 } from 'lucide-react';
 import {
   APConfig,
   AppExperienceMode,
@@ -8,6 +8,7 @@ import {
   ConnectionSettings,
   DeviceCategory,
   DualOrientation,
+  IRMacro,
   IRProtocol,
   IRSignal,
   RemoteButton,
@@ -17,8 +18,10 @@ import {
 import { createPioneerButtons, SAMPLE_CAPTURED_FRAMES } from '../data/presets';
 import { pollIrLearning, startIrLearning } from '../utils/espClient';
 import { exportStandaloneHtml } from '../utils/espFirmware';
+import { hapticCapture } from '../utils/haptics';
 import { PWAInstallButton } from './PWAInstallButton';
 import { RemoteButtonGrid } from './RemoteButtonGrid';
+import { RemoteExtrasPanel } from './RemoteExtrasPanel';
 
 interface RemoteViewProps {
   devices: RemoteDevice[];
@@ -44,6 +47,17 @@ interface RemoteViewProps {
     newButtonLabel: string,
     signal: { protocol: IRProtocol; code: string; bits: number; raw?: number[] }
   ) => void;
+  macros: IRMacro[];
+  onSaveMacro: (macro: IRMacro) => void;
+  onDeleteMacro: (id: string) => void;
+  onRunMacro: (macro: IRMacro) => Promise<void>;
+  runningMacroId: string | null;
+  onStopMacro: () => void;
+  onDuplicateDevice: (id: string) => void;
+  onResetDevice: (id: string) => void;
+  isPresetDevice: (id: string) => boolean;
+  hapticsEnabled: boolean;
+  onResolvedEndpoint?: (url: string) => void;
 }
 
 const PROTOCOLS: IRProtocol[] = ['NEC', 'SAMSUNG', 'SONY', 'RC5', 'RC6', 'LG', 'PANASONIC', 'PIONEER', 'JVC', 'SHARP', 'DENON', 'RAW'];
@@ -84,12 +98,24 @@ export function RemoteView({
   appMode,
   onSwitchAppMode,
   onAssignSignal,
+  macros,
+  onSaveMacro,
+  onDeleteMacro,
+  onRunMacro,
+  runningMacroId,
+  onStopMacro,
+  onDuplicateDevice,
+  onResetDevice,
+  isPresetDevice,
+  hapticsEnabled,
+  onResolvedEndpoint,
 }: RemoteViewProps) {
   const activeDevice = devices.find((d) => d.id === activeDeviceId) ?? devices[0];
   const [selectedButtonId, setSelectedButtonId] = useState<string>(
     activeDevice?.buttons[0]?.id ?? ''
   );
   const [editMode, setEditMode] = useState(false);
+  const [confirmResetId, setConfirmResetId] = useState<string | null>(null);
   const [learnMode, setLearnMode] = useState(false);
   const [listening, setListening] = useState(false);
   const [captured, setCaptured] = useState<{
@@ -134,6 +160,7 @@ export function RemoteView({
             raw: res.data.protocol === 'RAW' || res.data.bits > 64 ? res.data.raw : undefined,
           });
           setListening(false);
+          hapticCapture(hapticsEnabled);
           setLearnNotice(`Odebrano: ${res.data.protocol} · ${res.data.code} (${res.data.bits}b) — kliknij przycisk, aby nadpisać.`);
         }
       } finally {
@@ -144,7 +171,7 @@ export function RemoteView({
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [learnMode, listening, connection]);
+  }, [learnMode, listening, connection, hapticsEnabled]);
 
   if (!activeDevice) {
     return null;
@@ -155,7 +182,8 @@ export function RemoteView({
       setListening(true);
       return;
     }
-    const res = await startIrLearning(connection);
+    const res = await startIrLearning(connection, apConfig.apIp);
+    if (res.resolvedUrl) onResolvedEndpoint?.(res.resolvedUrl);
     if (res.ok) {
       setListening(true);
       if (!preserveNotice) {
@@ -313,6 +341,51 @@ export function RemoteView({
           />
         </div>
       </div>
+
+      {editMode && (
+        <div className="flex flex-wrap items-center gap-1.5 pb-1">
+          <button
+            type="button"
+            onClick={() => onDuplicateDevice(activeDevice.id)}
+            className="min-h-[34px] px-2.5 py-1 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium flex items-center gap-1.5 cursor-pointer"
+          >
+            <Copy className="w-3.5 h-3.5" />
+            <span>Duplikuj pilota</span>
+          </button>
+          {isPresetDevice(activeDevice.id) &&
+            (confirmResetId === activeDevice.id ? (
+              <div className="flex items-center gap-1.5 bg-red-950/70 border border-red-700/60 px-2.5 py-1 rounded-xl text-xs">
+                <span className="text-red-200">Przywrócić domyślne?</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onResetDevice(activeDevice.id);
+                    setConfirmResetId(null);
+                  }}
+                  className="px-2 py-0.5 rounded-lg bg-red-600 text-white font-semibold cursor-pointer"
+                >
+                  Tak
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmResetId(null)}
+                  className="px-2 py-0.5 rounded-lg bg-zinc-800 text-zinc-200 cursor-pointer"
+                >
+                  Nie
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmResetId(activeDevice.id)}
+                className="min-h-[34px] px-2.5 py-1 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium flex items-center gap-1.5 cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Resetuj układ</span>
+              </button>
+            ))}
+        </div>
+      )}
 
       {learnMode && (
         <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-3 space-y-2">
@@ -617,6 +690,20 @@ export function RemoteView({
             <span className="font-mono text-orange-600 shrink-0">{lastLog.signal.code}</span>
           </div>
         )}
+
+        <RemoteExtrasPanel
+          devices={devices}
+          activeDevice={activeDevice}
+          macros={macros}
+          onSaveMacro={onSaveMacro}
+          onDeleteMacro={onDeleteMacro}
+          onRunMacro={onRunMacro}
+          runningMacroId={runningMacroId}
+          onStopMacro={onStopMacro}
+          connection={connection}
+          apIpFallback={apConfig.apIp}
+          onResolvedEndpoint={onResolvedEndpoint}
+        />
       </div>
     );
   }
@@ -772,7 +859,7 @@ export function RemoteView({
       </aside>
 
       {/* Kolumna środkowa: Fizyczny pilot uniwersalny */}
-      <section className="lg:col-span-5 flex justify-center">
+      <section className="lg:col-span-5 flex flex-col items-center gap-4">
         <div className="w-full max-w-[390px] bg-zinc-900 text-zinc-100 rounded-[28px] p-5 sm:p-6 border border-zinc-800 shadow-lg space-y-4">
           {/* Górny pasek z diodą IR, uczeniem IR i edycją układu */}
           {renderRemoteHeaderAndLearnStrip('Edytuj')}
@@ -809,6 +896,22 @@ export function RemoteView({
             onLearnClick={handleLearnButtonClick}
             onHoverSignal={setHoveredInfo}
             lastAssignedKey={lastAssignedKey}
+          />
+        </div>
+
+        <div className="w-full max-w-[390px]">
+          <RemoteExtrasPanel
+            devices={devices}
+            activeDevice={activeDevice}
+            macros={macros}
+            onSaveMacro={onSaveMacro}
+            onDeleteMacro={onDeleteMacro}
+            onRunMacro={onRunMacro}
+            runningMacroId={runningMacroId}
+            onStopMacro={onStopMacro}
+            connection={connection}
+            apIpFallback={apConfig.apIp}
+            onResolvedEndpoint={onResolvedEndpoint}
           />
         </div>
       </section>

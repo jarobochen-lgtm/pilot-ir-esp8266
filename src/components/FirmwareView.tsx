@@ -199,7 +199,10 @@ export function FirmwareView({ apConfig, onGoToApConfig }: FirmwareViewProps) {
               Wgraj pobrany plik <span className="font-mono text-zinc-800">esp8266_ir_ap.ino</span> na płytkę przez USB.
             </li>
             <li>
-              Po uruchomieniu połącz telefon z siecią Wi-Fi <span className="font-mono text-zinc-800">{apConfig.apSsid}</span> i używaj pilota pod adresem <span className="font-mono text-zinc-800">http://{apConfig.apIp}</span>.
+              Po uruchomieniu połącz telefon z siecią Wi-Fi <span className="font-mono text-zinc-800">{apConfig.apSsid}</span> i używaj pilota pod adresem <span className="font-mono text-zinc-800">http://{apConfig.apIp}</span> (lub <span className="font-mono text-zinc-800">http://ir-pilot.local</span>).
+            </li>
+            <li>
+              Kolejne aktualizacje możesz wgrywać bezprzewodowo (OTA) pod adresem <span className="font-mono text-zinc-800">http://{apConfig.apIp}/update</span> lub bezpośrednio z Arduino IDE (port sieciowy <span className="font-mono text-zinc-800">ir-pilot</span>).
             </li>
           </ol>
         </div>

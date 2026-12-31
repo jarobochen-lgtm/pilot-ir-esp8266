@@ -32,6 +32,8 @@ interface ApConfigViewProps {
   onExportOfflineHtml: () => void;
   onExportBackup: () => void;
   onImportBackup: (file: File) => Promise<{ ok: boolean; message: string }>;
+  hapticsEnabled: boolean;
+  onToggleHaptics: (enabled: boolean) => void;
 }
 
 export function ApConfigView({
@@ -46,6 +48,8 @@ export function ApConfigView({
   onExportOfflineHtml,
   onExportBackup,
   onImportBackup,
+  hapticsEnabled,
+  onToggleHaptics,
 }: ApConfigViewProps) {
   const [showPass, setShowPass] = useState(false);
   const [sending, setSending] = useState(false);
@@ -625,6 +629,36 @@ export function ApConfigView({
               <span>{backupFeedback.text}</span>
             </div>
           )}
+        </div>
+
+        <div className="bg-white border border-zinc-200 rounded-2xl p-6 space-y-4">
+          <h2 className="font-display text-base font-semibold text-zinc-900">
+            Preferencje i aktualizacja OTA
+          </h2>
+          <label className="flex items-center justify-between gap-3 p-3 border border-zinc-200 rounded-xl cursor-pointer hover:bg-zinc-50">
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-zinc-900">Wibracje (haptyka)</div>
+              <div className="text-[11px] text-zinc-500">
+                Krótki puls przy wysyłaniu i dłuższy po odebraniu kodu IR.
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={hapticsEnabled}
+              onChange={(e) => onToggleHaptics(e.target.checked)}
+              className="w-4 h-4 accent-orange-600 shrink-0"
+            />
+          </label>
+          <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 space-y-1.5 text-xs">
+            <div className="font-semibold text-zinc-900">Aktualizacja firmware ESP8266 (OTA)</div>
+            <p className="text-[11px] text-zinc-600 leading-relaxed">
+              Wgraj plik <span className="font-mono">.bin</span> przez przeglądarkę bez kabla USB pod adresem{' '}
+              <span className="font-mono text-zinc-900">
+                {connection.endpointUrl.replace(/\/+$/, '')}/update
+              </span>{' '}
+              (lub z Arduino IDE przez sieć <span className="font-mono">ir-pilot</span>).
+            </p>
+          </div>
         </div>
       </aside>
     </form>

@@ -39,6 +39,8 @@ export function generateEsp8266Firmware(config: APConfig): string {
 #include <ESP8266WebServer.h>
 #include <DNSServer.h>
 #include <ESP8266mDNS.h>
+#include <ESP8266HTTPUpdateServer.h>
+#include <ArduinoOTA.h>
 #include <LittleFS.h>
 #include <ArduinoJson.h>
 #include <IRremoteESP8266.h>
@@ -73,6 +75,7 @@ struct NetworkConfig {
 
 NetworkConfig cfg;
 ESP8266WebServer server(80);
+ESP8266HTTPUpdateServer httpUpdater;
 DNSServer dnsServer;
 
 IRsend* irsend = nullptr;
@@ -86,6 +89,25 @@ String capturedCode = "0x0";
 uint16_t capturedBits = 0;
 String capturedRawJson = "[]";
 bool lastStaConnected = false;
+
+bool sleepTimerActive = false;
+uint32_t sleepTimerDeadlineMs = 0;
+String sleepTimerLabel = "";
+String sleepTimerProto = "NEC";
+String sleepTimerCode = "0x0";
+uint16_t sleepTimerBits = 32;
+uint16_t sleepTimerRepeat = 1;
+uint16_t sleepTimerKhz = IR_KHZ;
+uint16_t* sleepTimerRaw = nullptr;
+uint16_t sleepTimerRawLen = 0;
+
+void clearSleepTimerRaw() {
+  if (sleepTimerRaw != nullptr) {
+    delete[] sleepTimerRaw;
+    sleepTimerRaw = nullptr;
+  }
+  sleepTimerRawLen = 0;
+}
 
 // Prosty panel awaryjny serwowany prosto z ESP8266 (http://${config.apIp})
 const char INDEX_HTML[] PROGMEM = R"rawliteral(
@@ -111,6 +133,7 @@ button{width:100%;margin-top:16px;padding:12px;border:0;border-radius:10px;backg
 <button type="submit">Zapisz konfigurację AP i zrestartuj</button>
 </form>
 <button class="btn-accent" onclick="testSend()">Wyślij testowy sygnał NEC (Power)</button>
+<a href="/update" style="display:block;text-align:center;margin-top:10px;padding:10px;border:1px solid #d4d4d8;border-radius:10px;color:#27272a;text-decoration:none;font-size:13px;font-weight:600">Aktualizacja firmware przez Wi-Fi (OTA)</a>
 <p id="msg" style="margin-top:12px;font-size:13px"></p>
 <script>
 (async function(){
@@ -330,6 +353,29 @@ void handleInfo() {
   server.send(200, "application/json", out);
 }
 
+bool transmitIrSignal(const String& proto, const String& codeStr, uint16_t bits, uint16_t repeat, uint16_t khz, const uint16_t* rawBuf, uint16_t rawLen) {
+  uint64_t codeVal = strtoull(codeStr.c_str(), nullptr, 16);
+  bool sent = false;
+  decode_type_t protoType = strToDecodeType(proto.c_str());
+
+  // Uniwersalne nadawanie każdego rozpoznanego protokołu <= 64 bit
+  if (proto != "RAW" && protoType != UNKNOWN && !hasACState(protoType) && bits <= 64) {
+    uint16_t sendBits = bits;
+    if (protoType == PIONEER && sendBits <= 32 && codeVal <= 0xFFFFFFFFULL) {
+      codeVal = (codeVal << 32) | codeVal;
+      sendBits = 64;
+    }
+    sent = irsend->send(protoType, codeVal, sendBits, repeat);
+  }
+
+  // Fallback: RAW, nieznane protokoły lub długie ramki klimatyzacji (>64 bit)
+  if (!sent && rawBuf != nullptr && rawLen > 0 && rawLen <= 1024) {
+    irsend->sendRaw(const_cast<uint16_t*>(rawBuf), rawLen, khz);
+    sent = true;
+  }
+  return sent;
+}
+
 void handleSendIR() {
   sendCorsHeaders();
   if (!server.hasArg("plain")) {
@@ -348,35 +394,22 @@ void handleSendIR() {
   uint16_t bits = doc["bits"] | 32;
   uint16_t repeat = doc["repeat"] | 1;
   uint16_t khz = doc["khz"] | IR_KHZ;
-  uint64_t codeVal = strtoull(codeStr.c_str(), nullptr, 16);
 
-  bool sent = false;
-  decode_type_t protoType = strToDecodeType(proto.c_str());
-
-  // Uniwersalne nadawanie każdego rozpoznanego protokołu <= 64 bit (NEC, SONY, JVC, DENON, PIONEER, SHARP, RC5/6, LG, SAMSUNG itd.)
-  if (proto != "RAW" && protoType != UNKNOWN && !hasACState(protoType) && bits <= 64) {
-    if (protoType == PIONEER && bits <= 32 && codeVal <= 0xFFFFFFFFULL) {
-      // Skrócony 32-bitowy kod Pioneer -> podwójna ramka 64-bit
-      codeVal = (codeVal << 32) | codeVal;
-      bits = 64;
-    }
-    sent = irsend->send(protoType, codeVal, bits, repeat);
-  }
-
-  // Fallback: RAW, nieznane protokoły lub długie ramki klimatyzacji (>64 bit)
-  if (!sent && doc["raw"].is<JsonArray>()) {
+  uint16_t* rawBuf = nullptr;
+  uint16_t rawLen = 0;
+  if (doc["raw"].is<JsonArray>()) {
     JsonArray arr = doc["raw"].as<JsonArray>();
-    uint16_t len = arr.size();
-    if (len > 0 && len <= 1024) {
-      uint16_t* rawBuf = new uint16_t[len];
-      for (uint16_t i = 0; i < len; i++) {
+    if (arr.size() > 0 && arr.size() <= 1024) {
+      rawLen = arr.size();
+      rawBuf = new uint16_t[rawLen];
+      for (uint16_t i = 0; i < rawLen; i++) {
         rawBuf[i] = arr[i].as<uint16_t>();
       }
-      irsend->sendRaw(rawBuf, len, khz);
-      delete[] rawBuf;
-      sent = true;
     }
   }
+
+  bool sent = transmitIrSignal(proto, codeStr, bits, repeat, khz, rawBuf, rawLen);
+  if (rawBuf != nullptr) delete[] rawBuf;
 
   if (!sent) {
     Serial.println("[IR TX] Nieobslugiwany sygnal (brak RAW lub nieznany protokol): " + proto + " " + codeStr);
@@ -387,6 +420,76 @@ void handleSendIR() {
   Serial.println("[IR TX] Wyslano: " + proto + " " + codeStr + " (" + String(bits) + "b)");
   blinkStatus(1);
   server.send(200, "application/json", "{\\"ok\\":true}");
+}
+
+void handleTimerGet() {
+  sendCorsHeaders();
+  JsonDocument doc;
+  doc["active"] = sleepTimerActive;
+  if (sleepTimerActive) {
+    int32_t remMs = (int32_t)(sleepTimerDeadlineMs - millis());
+    doc["remainingSec"] = remMs > 0 ? (uint32_t)(remMs / 1000) : 0;
+    doc["label"] = sleepTimerLabel;
+    doc["protocol"] = sleepTimerProto;
+    doc["code"] = sleepTimerCode;
+  } else {
+    doc["remainingSec"] = 0;
+  }
+  String out;
+  serializeJson(doc, out);
+  server.send(200, "application/json", out);
+}
+
+void handleTimerPost() {
+  sendCorsHeaders();
+  if (!server.hasArg("plain")) {
+    server.send(400, "application/json", "{\\"error\\":\\"Brak danych\\"}");
+    return;
+  }
+
+  JsonDocument doc;
+  if (deserializeJson(doc, server.arg("plain")) != DeserializationError::Ok) {
+    server.send(400, "application/json", "{\\"error\\":\\"Nieprawidlowy JSON\\"}");
+    return;
+  }
+
+  if (doc["cancel"] | false) {
+    sleepTimerActive = false;
+    clearSleepTimerRaw();
+    Serial.println("[TIMER] Anulowano timer uspienia");
+    server.send(200, "application/json", "{\\"ok\\":true,\\"active\\":false,\\"remainingSec\\":0}");
+    return;
+  }
+
+  uint32_t delaySec = doc["delaySec"] | 0;
+  if (delaySec < 5 || delaySec > 86400) {
+    server.send(400, "application/json", "{\\"error\\":\\"Zakres czasu: 5s - 24h\\"}");
+    return;
+  }
+
+  clearSleepTimerRaw();
+  sleepTimerLabel = doc["label"] | "Timer";
+  sleepTimerProto = doc["protocol"] | "NEC";
+  sleepTimerCode = doc["code"] | "0x0";
+  sleepTimerBits = doc["bits"] | 32;
+  sleepTimerRepeat = doc["repeat"] | 1;
+  sleepTimerKhz = doc["khz"] | IR_KHZ;
+
+  if (doc["raw"].is<JsonArray>()) {
+    JsonArray arr = doc["raw"].as<JsonArray>();
+    if (arr.size() > 0 && arr.size() <= 1024) {
+      sleepTimerRawLen = arr.size();
+      sleepTimerRaw = new uint16_t[sleepTimerRawLen];
+      for (uint16_t i = 0; i < sleepTimerRawLen; i++) {
+        sleepTimerRaw[i] = arr[i].as<uint16_t>();
+      }
+    }
+  }
+
+  sleepTimerDeadlineMs = millis() + (delaySec * 1000UL);
+  sleepTimerActive = true;
+  Serial.println("[TIMER] Ustawiono na " + String(delaySec) + "s -> " + sleepTimerLabel + " (" + sleepTimerProto + " " + sleepTimerCode + ")");
+  handleTimerGet();
 }
 
 void handleLearnStart() {
@@ -494,6 +597,8 @@ void setup() {
   server.on("/api/send", HTTP_POST, handleSendIR);
   server.on("/api/learn/start", HTTP_POST, handleLearnStart);
   server.on("/api/learn", HTTP_GET, handleLearnPoll);
+  server.on("/api/timer", HTTP_GET, handleTimerGet);
+  server.on("/api/timer", HTTP_POST, handleTimerPost);
   server.on("/api/ap-config", HTTP_POST, handleApConfig);
 
   // Obsługa CORS preflight (OPTIONS)
@@ -501,7 +606,10 @@ void setup() {
   server.on("/api/send", HTTP_OPTIONS, handleOptions);
   server.on("/api/learn/start", HTTP_OPTIONS, handleOptions);
   server.on("/api/learn", HTTP_OPTIONS, handleOptions);
+  server.on("/api/timer", HTTP_OPTIONS, handleOptions);
   server.on("/api/ap-config", HTTP_OPTIONS, handleOptions);
+
+  httpUpdater.setup(&server, "/update");
 
   // Captive Portal — przekierowanie nieznanych adresów na panel
   server.onNotFound([]() {
@@ -520,8 +628,11 @@ void setup() {
   } else {
     Serial.println("[mDNS] Blad startu mDNS");
   }
+  ArduinoOTA.setHostname("ir-pilot");
+  ArduinoOTA.begin();
+  Serial.println("[OTA] Aktualizacja HTTP: /update | ArduinoOTA: ir-pilot");
   Serial.println("[HTTP] Serwer uruchomiony na porcie 80");
-  Serial.println("[HTTP] Endpointy: /api/info, /api/send, /api/learn, /api/ap-config");
+  Serial.println("[HTTP] Endpointy: /api/info, /api/send, /api/learn, /api/timer, /api/ap-config, /update");
   Serial.println("========================================");
   blinkStatus(2);
 }
@@ -531,7 +642,24 @@ void loop() {
     dnsServer.processNextRequest();
   }
   MDNS.update();
+  ArduinoOTA.handle();
   server.handleClient();
+
+  if (sleepTimerActive && (int32_t)(millis() - sleepTimerDeadlineMs) >= 0) {
+    sleepTimerActive = false;
+    bool ok = transmitIrSignal(
+      sleepTimerProto,
+      sleepTimerCode,
+      sleepTimerBits,
+      sleepTimerRepeat,
+      sleepTimerKhz,
+      sleepTimerRaw,
+      sleepTimerRawLen
+    );
+    Serial.println(String("[TIMER] Wykonano: ") + sleepTimerLabel + " (" + (ok ? "OK" : "BLAD") + ")");
+    clearSleepTimerRaw();
+    blinkStatus(3);
+  }
 
   // Wykrycie pozniejszego polaczenia lub rozlaczenia z routerem (STA)
   if (cfg.wifiMode == "AP_STA") {

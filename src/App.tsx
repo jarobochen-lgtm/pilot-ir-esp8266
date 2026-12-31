@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   DEFAULT_AP_CONFIG,
   DEFAULT_CONNECTION_SETTINGS,
@@ -10,6 +10,7 @@ import {
   AppExperienceMode,
   ConnectionSettings,
   EspDeviceInfo,
+  IRMacro,
   IRProtocol,
   RemoteButton,
   RemoteDevice,
@@ -17,6 +18,7 @@ import {
 } from './types/ir';
 import { pingEsp8266, sendIrSignal } from './utils/espClient';
 import { exportStandaloneHtml } from './utils/espFirmware';
+import { hapticMacro, hapticSend } from './utils/haptics';
 import { AppTab, TopBar } from './components/TopBar';
 import { RemoteView } from './components/RemoteView';
 import { LearnView } from './components/LearnView';
@@ -32,6 +34,8 @@ const STORAGE_KEYS = {
   connection: 'ir_studio_connection_v1',
   activeDeviceId: 'ir_studio_active_device_v1',
   appMode: 'ir_studio_app_mode_v1',
+  macros: 'ir_studio_macros_v1',
+  haptics: 'ir_studio_haptics_v1',
 };
 
 function detectInitialAppMode(): AppExperienceMode {
@@ -105,6 +109,14 @@ export default function App() {
   const [connection, setConnection] = useState<ConnectionSettings>(() =>
     loadFromStorage(STORAGE_KEYS.connection, DEFAULT_CONNECTION_SETTINGS)
   );
+  const [macros, setMacros] = useState<IRMacro[]>(() =>
+    loadFromStorage<IRMacro[]>(STORAGE_KEYS.macros, [])
+  );
+  const [hapticsEnabled, setHapticsEnabled] = useState<boolean>(() =>
+    loadFromStorage<boolean>(STORAGE_KEYS.haptics, true)
+  );
+  const [runningMacroId, setRunningMacroId] = useState<string | null>(null);
+  const macroAbortRef = useRef(false);
 
   const [espInfo, setEspInfo] = useState<EspDeviceInfo | null>(null);
   const [isConnOpen, setIsConnOpen] = useState(false);
@@ -138,12 +150,14 @@ export default function App() {
 
   const handleExportBackup = () => {
     const backup = {
-      version: 1,
+      version: 2,
       exportedAt: new Date().toISOString(),
       devices,
       activeDeviceId,
       apConfig,
       connection,
+      macros,
+      hapticsEnabled,
     };
     const blob = new Blob([JSON.stringify(backup, null, 2)], {
       type: 'application/json;charset=utf-8',
@@ -164,6 +178,8 @@ export default function App() {
         activeDeviceId?: unknown;
         apConfig?: unknown;
         connection?: unknown;
+        macros?: unknown;
+        hapticsEnabled?: unknown;
       };
       if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.devices) || parsed.devices.length === 0) {
         return { ok: false, message: 'Nieprawidłowy plik kopii — brak listy pilotów.' };
@@ -189,6 +205,12 @@ export default function App() {
       if (parsed.connection && typeof parsed.connection === 'object') {
         setConnection((prev) => ({ ...prev, ...(parsed.connection as Partial<ConnectionSettings>) }));
       }
+      if (Array.isArray(parsed.macros)) {
+        setMacros(parsed.macros as IRMacro[]);
+      }
+      if (typeof parsed.hapticsEnabled === 'boolean') {
+        setHapticsEnabled(parsed.hapticsEnabled);
+      }
       return {
         ok: true,
         message: `Zaimportowano ${validDevices.length} ${validDevices.length === 1 ? 'pilota' : 'pilotów'} i ustawienia.`,
@@ -198,14 +220,23 @@ export default function App() {
     }
   };
 
+  const handleResolvedEndpoint = useCallback((url: string) => {
+    setConnection((prev) =>
+      prev.endpointUrl === url ? prev : { ...prev, endpointUrl: url }
+    );
+  }, []);
+
   useEffect(() => {
     if (connection.mode !== 'hardware') {
       setEspInfo(null);
       return;
     }
     let cancelled = false;
-    pingEsp8266(connection).then((res) => {
+    pingEsp8266(connection, apConfig.apIp).then((res) => {
       if (cancelled) return;
+      if (res.resolvedUrl) {
+        handleResolvedEndpoint(res.resolvedUrl);
+      }
       if (res.ok && res.info) {
         setEspInfo(res.info);
       } else {
@@ -215,7 +246,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [connection.mode, connection.endpointUrl, connection.timeoutMs]);
+  }, [connection.mode, connection.endpointUrl, connection.timeoutMs, apConfig.apIp, handleResolvedEndpoint]);
 
   useEffect(() => {
     window.localStorage.setItem(STORAGE_KEYS.devices, JSON.stringify(devices));
@@ -233,6 +264,14 @@ export default function App() {
     window.localStorage.setItem(STORAGE_KEYS.connection, JSON.stringify(connection));
   }, [connection]);
 
+  useEffect(() => {
+    window.localStorage.setItem(STORAGE_KEYS.macros, JSON.stringify(macros));
+  }, [macros]);
+
+  useEffect(() => {
+    window.localStorage.setItem(STORAGE_KEYS.haptics, JSON.stringify(hapticsEnabled));
+  }, [hapticsEnabled]);
+
   const handleAddDevice = (device: RemoteDevice) => {
     setDevices((prev) => [...prev, device]);
   };
@@ -245,6 +284,85 @@ export default function App() {
       }
       return next;
     });
+  };
+
+  const handleDuplicateDevice = (id: string) => {
+    const src = devices.find((d) => d.id === id);
+    if (!src) return;
+    const stamp = Date.now();
+    const copy: RemoteDevice = {
+      ...src,
+      id: `dev-copy-${stamp}`,
+      name: `${src.name} (kopia)`,
+      acState: src.acState ? { ...src.acState } : undefined,
+      buttons: src.buttons.map((b, idx) => ({
+        ...b,
+        id: `b-${stamp}-${idx}`,
+        signal: { ...b.signal, raw: b.signal.raw ? [...b.signal.raw] : undefined },
+        secondarySignal: b.secondarySignal
+          ? {
+              ...b.secondarySignal,
+              raw: b.secondarySignal.raw ? [...b.secondarySignal.raw] : undefined,
+            }
+          : undefined,
+      })),
+    };
+    setDevices((prev) => [...prev, copy]);
+    setActiveDeviceId(copy.id);
+  };
+
+  const isPresetDevice = (id: string) => INITIAL_DEVICES.some((d) => d.id === id);
+
+  const handleResetDevice = (id: string) => {
+    const preset = INITIAL_DEVICES.find((d) => d.id === id);
+    if (!preset) return;
+    const clonedPreset: RemoteDevice = JSON.parse(JSON.stringify(preset));
+    setDevices((prev) => prev.map((d) => (d.id === id ? clonedPreset : d)));
+  };
+
+  const handleSaveMacro = (macro: IRMacro) => {
+    setMacros((prev) => [...prev, macro]);
+  };
+
+  const handleDeleteMacro = (id: string) => {
+    setMacros((prev) => prev.filter((m) => m.id !== id));
+  };
+
+  const handleStopMacro = () => {
+    macroAbortRef.current = true;
+    setRunningMacroId(null);
+  };
+
+  const handleRunMacro = async (macro: IRMacro) => {
+    if (runningMacroId || macro.steps.length === 0) return;
+    macroAbortRef.current = false;
+    setRunningMacroId(macro.id);
+    hapticMacro(hapticsEnabled);
+    try {
+      for (let i = 0; i < macro.steps.length; i++) {
+        if (macroAbortRef.current) break;
+        const step = macro.steps[i];
+        const dev = devices.find((d) => d.id === step.deviceId);
+        const btn = dev?.buttons.find((b) => b.id === step.buttonId);
+        if (dev && btn) {
+          const isSec = step.part === 'secondary' && !!btn.secondarySignal;
+          const sig = isSec ? btn.secondarySignal! : btn.signal;
+          const lbl =
+            btn.role === 'dual'
+              ? `${btn.label} ${isSec ? btn.secondaryLabel || '-' : btn.primaryLabel || '+'}`
+              : btn.label;
+          await handleSendButton(dev, { ...btn, label: `[Makro] ${lbl}`, signal: sig });
+        }
+        if (i + 1 < macro.steps.length && !macroAbortRef.current) {
+          await new Promise<void>((resolve) =>
+            window.setTimeout(resolve, Math.max(150, step.delayAfterMs))
+          );
+        }
+      }
+    } finally {
+      macroAbortRef.current = false;
+      setRunningMacroId(null);
+    }
   };
 
   const handleUpdateButton = (deviceId: string, updated: RemoteButton) => {
@@ -312,14 +430,19 @@ export default function App() {
   };
 
   const handleSendButton = async (device: RemoteDevice, button: RemoteButton) => {
-    const res = await sendIrSignal(connection, button.signal);
+    hapticSend(hapticsEnabled);
+    const res = await sendIrSignal(connection, button.signal, apConfig.apIp);
+    if (res.resolvedUrl) {
+      handleResolvedEndpoint(res.resolvedUrl);
+    }
+    const targetUrl = res.resolvedUrl ?? connection.endpointUrl;
     const entry: TransmissionEntry = {
       id: `tx-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       timestamp: new Date().toLocaleTimeString('pl-PL'),
       deviceName: device.name,
       buttonLabel: button.label,
       signal: button.signal,
-      target: connection.endpointUrl,
+      target: targetUrl,
       ok: res.ok,
       note: res.note,
     };
@@ -406,6 +529,17 @@ export default function App() {
             appMode={appMode}
             onSwitchAppMode={handleSwitchAppMode}
             onAssignSignal={handleAssignLearnedSignal}
+            macros={macros}
+            onSaveMacro={handleSaveMacro}
+            onDeleteMacro={handleDeleteMacro}
+            onRunMacro={handleRunMacro}
+            runningMacroId={runningMacroId}
+            onStopMacro={handleStopMacro}
+            onDuplicateDevice={handleDuplicateDevice}
+            onResetDevice={handleResetDevice}
+            isPresetDevice={isPresetDevice}
+            hapticsEnabled={hapticsEnabled}
+            onResolvedEndpoint={handleResolvedEndpoint}
           />
         )}
 
@@ -414,6 +548,7 @@ export default function App() {
             devices={devices}
             connection={connection}
             onAssignSignal={handleAssignLearnedSignal}
+            hapticsEnabled={hapticsEnabled}
           />
         )}
 
@@ -430,6 +565,8 @@ export default function App() {
             onExportOfflineHtml={handleExportOfflineHtml}
             onExportBackup={handleExportBackup}
             onImportBackup={handleImportBackup}
+            hapticsEnabled={hapticsEnabled}
+            onToggleHaptics={setHapticsEnabled}
           />
         )}
 

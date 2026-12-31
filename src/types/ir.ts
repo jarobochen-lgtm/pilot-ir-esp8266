@@ -58,6 +58,38 @@ export type ButtonWidth = 'quarter' | 'third' | 'half' | 'two_thirds' | 'full';
 export type ButtonHeight = 'compact' | 'normal' | 'tall' | 'double';
 export type DualOrientation = 'vertical' | 'horizontal';
 
+export type ButtonColor =
+  | 'default'
+  | 'orange'
+  | 'red'
+  | 'emerald'
+  | 'blue'
+  | 'violet'
+  | 'amber';
+
+export type ButtonCustomIcon =
+  | 'none'
+  | 'power'
+  | 'tv'
+  | 'radio'
+  | 'speaker'
+  | 'lightbulb'
+  | 'music'
+  | 'disc'
+  | 'volume'
+  | 'star'
+  | 'flame'
+  | 'moon'
+  | 'home'
+  | 'play'
+  | 'pause'
+  | 'stop'
+  | 'skip-back'
+  | 'skip-forward'
+  | 'settings'
+  | 'wifi'
+  | 'zap';
+
 export interface RemoteButton {
   id: string;
   label: string;
@@ -66,6 +98,8 @@ export interface RemoteButton {
   width?: ButtonWidth;
   height?: ButtonHeight;
   accent?: boolean;
+  color?: ButtonColor;
+  customIcon?: ButtonCustomIcon;
   dualOrientation?: DualOrientation;
   primaryLabel?: string;
   secondaryLabel?: string;
@@ -150,4 +184,26 @@ export interface CapturedSignal {
   bits: number;
   raw: number[];
   timestamp: string;
+}
+
+export interface MacroStep {
+  id: string;
+  deviceId: string;
+  buttonId: string;
+  part?: 'primary' | 'secondary';
+  delayAfterMs: number;
+}
+
+export interface IRMacro {
+  id: string;
+  name: string;
+  steps: MacroStep[];
+}
+
+export interface EspTimerStatus {
+  active: boolean;
+  remainingSec: number;
+  label?: string;
+  protocol?: IRProtocol;
+  code?: string;
 }

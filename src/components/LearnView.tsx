@@ -9,6 +9,7 @@ import {
 } from '../types/ir';
 import { SAMPLE_CAPTURED_FRAMES } from '../data/presets';
 import { pollIrLearning, startIrLearning } from '../utils/espClient';
+import { hapticCapture } from '../utils/haptics';
 
 interface LearnViewProps {
   devices: RemoteDevice[];
@@ -19,9 +20,10 @@ interface LearnViewProps {
     newButtonLabel: string,
     signal: { protocol: IRProtocol; code: string; bits: number; raw?: number[] }
   ) => void;
+  hapticsEnabled: boolean;
 }
 
-export function LearnView({ devices, connection, onAssignSignal }: LearnViewProps) {
+export function LearnView({ devices, connection, onAssignSignal, hapticsEnabled }: LearnViewProps) {
   const [listening, setListening] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string>(
     'Skieruj oryginalny pilot w stronę odbiornika TSOP na ESP8266 i rozpocznij nasłuch.'
@@ -52,6 +54,7 @@ export function LearnView({ devices, connection, onAssignSignal }: LearnViewProp
             timestamp: new Date().toLocaleTimeString('pl-PL'),
           });
           setListening(false);
+          hapticCapture(hapticsEnabled);
           setStatusMessage('Odebrano i zdekodowano ramkę IR z odbiornika ESP8266.');
         }
       } finally {
@@ -63,7 +66,7 @@ export function LearnView({ devices, connection, onAssignSignal }: LearnViewProp
       cancelled = true;
       window.clearInterval(interval);
     };
-  }, [listening, connection]);
+  }, [listening, connection, hapticsEnabled]);
 
   const handleStartListen = async () => {
     setSavedNotice(null);

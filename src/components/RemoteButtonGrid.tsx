@@ -7,26 +7,41 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  Disc3,
   Fan,
+  Flame,
   GripVertical,
+  Home,
   Info,
+  Lightbulb,
   Menu,
   Minus,
+  Moon,
+  Music,
   Pause,
   Play,
   Plus,
   Power,
+  Radio,
   RotateCcw,
+  Settings,
   SkipBack,
   SkipForward,
   Snowflake,
+  Speaker,
   Square,
+  Star,
   Trash2,
   Tv,
+  Volume2,
   VolumeX,
+  Wifi,
   Wind,
+  Zap,
 } from 'lucide-react';
 import {
+  ButtonColor,
+  ButtonCustomIcon,
   ButtonHeight,
   ButtonRole,
   ButtonWidth,
@@ -159,6 +174,88 @@ function renderRoleIcon(role: ButtonRole) {
   }
 }
 
+const COLOR_SWATCHES: { id: ButtonColor; label: string; dot: string; btnClass: string }[] = [
+  { id: 'default', label: 'Ciemny', dot: 'bg-zinc-700', btnClass: 'bg-zinc-800 hover:bg-zinc-700 text-zinc-100' },
+  { id: 'orange', label: 'Pomarańczowy', dot: 'bg-orange-600', btnClass: 'bg-orange-600 hover:bg-orange-500 text-white' },
+  { id: 'red', label: 'Czerwony', dot: 'bg-red-600', btnClass: 'bg-red-600 hover:bg-red-500 text-white' },
+  { id: 'emerald', label: 'Zielony', dot: 'bg-emerald-600', btnClass: 'bg-emerald-600 hover:bg-emerald-500 text-white' },
+  { id: 'blue', label: 'Niebieski', dot: 'bg-blue-600', btnClass: 'bg-blue-600 hover:bg-blue-500 text-white' },
+  { id: 'violet', label: 'Fioletowy', dot: 'bg-violet-600', btnClass: 'bg-violet-600 hover:bg-violet-500 text-white' },
+  { id: 'amber', label: 'Bursztynowy', dot: 'bg-amber-600', btnClass: 'bg-amber-600 hover:bg-amber-500 text-white' },
+];
+
+const CUSTOM_ICON_LIST: { id: ButtonCustomIcon; label: string }[] = [
+  { id: 'none', label: 'Auto' },
+  { id: 'power', label: 'Zasilanie' },
+  { id: 'tv', label: 'TV' },
+  { id: 'radio', label: 'Radio' },
+  { id: 'speaker', label: 'Głośnik' },
+  { id: 'volume', label: 'Dźwięk' },
+  { id: 'music', label: 'Muzyka' },
+  { id: 'disc', label: 'CD' },
+  { id: 'lightbulb', label: 'Światło' },
+  { id: 'moon', label: 'Noc' },
+  { id: 'flame', label: 'Ogień' },
+  { id: 'star', label: 'Ulubione' },
+  { id: 'home', label: 'Dom' },
+  { id: 'play', label: 'Play' },
+  { id: 'pause', label: 'Pauza' },
+  { id: 'stop', label: 'Stop' },
+  { id: 'skip-back', label: 'Wstecz' },
+  { id: 'skip-forward', label: 'Dalej' },
+  { id: 'settings', label: 'Ustaw.' },
+  { id: 'wifi', label: 'Wi-Fi' },
+  { id: 'zap', label: 'Akcja' },
+];
+
+function renderCustomIcon(name?: ButtonCustomIcon) {
+  const cls = 'w-4 h-4 shrink-0';
+  switch (name) {
+    case 'power':
+      return <Power className={cls} />;
+    case 'tv':
+      return <Tv className={cls} />;
+    case 'radio':
+      return <Radio className={cls} />;
+    case 'speaker':
+      return <Speaker className={cls} />;
+    case 'volume':
+      return <Volume2 className={cls} />;
+    case 'music':
+      return <Music className={cls} />;
+    case 'disc':
+      return <Disc3 className={cls} />;
+    case 'lightbulb':
+      return <Lightbulb className={cls} />;
+    case 'moon':
+      return <Moon className={cls} />;
+    case 'flame':
+      return <Flame className={cls} />;
+    case 'star':
+      return <Star className={cls} />;
+    case 'home':
+      return <Home className={cls} />;
+    case 'play':
+      return <Play className={cls} />;
+    case 'pause':
+      return <Pause className={cls} />;
+    case 'stop':
+      return <Square className="w-3.5 h-3.5 shrink-0" />;
+    case 'skip-back':
+      return <SkipBack className={cls} />;
+    case 'skip-forward':
+      return <SkipForward className={cls} />;
+    case 'settings':
+      return <Settings className={cls} />;
+    case 'wifi':
+      return <Wifi className={cls} />;
+    case 'zap':
+      return <Zap className={cls} />;
+    default:
+      return null;
+  }
+}
+
 export function RemoteButtonGrid({
   buttons,
   editMode,
@@ -180,6 +277,7 @@ export function RemoteButtonGrid({
   const [overIndex, setOverIndex] = useState<number | null>(null);
   const [swapSourceId, setSwapSourceId] = useState<string | null>(null);
   const [showIrCodes, setShowIrCodes] = useState(false);
+  const [showIconPicker, setShowIconPicker] = useState(false);
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
 
   const holdDelayRef = useRef<number | null>(null);
@@ -490,15 +588,20 @@ export function RemoteButtonGrid({
 
           const isAccent = !isSpacer && (btn.accent ?? btn.role === 'power');
           const isOk = btn.role === 'ok';
-          const icon = renderRoleIcon(btn.role);
+          const customIconEl =
+            btn.customIcon && btn.customIcon !== 'none' ? renderCustomIcon(btn.customIcon) : null;
+          const icon = customIconEl ?? renderRoleIcon(btn.role);
+          const colorDef = btn.color ? COLOR_SWATCHES.find((c) => c.id === btn.color) : null;
 
           const baseStyle = isSpacer
             ? 'border border-dashed border-zinc-700 bg-zinc-950/60 hover:bg-zinc-900 text-zinc-400'
-            : isAccent
-              ? 'bg-orange-600 hover:bg-orange-500 text-white'
-              : isOk
-                ? 'bg-zinc-700 hover:bg-zinc-600 text-white font-bold'
-                : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-100';
+            : colorDef && colorDef.id !== 'default'
+              ? colorDef.btnClass
+              : isAccent
+                ? 'bg-orange-600 hover:bg-orange-500 text-white'
+                : isOk
+                  ? 'bg-zinc-700 hover:bg-zinc-600 text-white font-bold'
+                  : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-100';
 
           const isSingleHovered = learnMode && hoveredKey === btn.id;
           const isSingleAssigned = lastAssignedKey === btn.id;
@@ -828,23 +931,56 @@ export function RemoteButtonGrid({
                 </div>
               </div>
 
+              {selectedButton.role !== 'spacer' && selectedButton.role !== 'dual' && (
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] text-zinc-400">Kolor</span>
+                    <div className="flex items-center gap-1.5">
+                      {COLOR_SWATCHES.map((swatch) => {
+                        const effectiveColor: ButtonColor =
+                          selectedButton.color ??
+                          ((selectedButton.accent ?? selectedButton.role === 'power')
+                            ? 'orange'
+                            : 'default');
+                        const isChosen = effectiveColor === swatch.id;
+                        return (
+                          <button
+                            key={swatch.id}
+                            type="button"
+                            title={swatch.label}
+                            aria-label={`Kolor: ${swatch.label}`}
+                            onClick={() =>
+                              onUpdateButton({
+                                ...selectedButton,
+                                color: swatch.id,
+                                accent: swatch.id === 'orange',
+                              })
+                            }
+                            className={`w-6 h-6 rounded-full ${swatch.dot} transition-transform cursor-pointer ${
+                              isChosen
+                                ? 'ring-2 ring-white ring-offset-2 ring-offset-zinc-950 scale-110'
+                                : 'opacity-80 hover:opacity-100'
+                            }`}
+                          />
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              )}
+
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                 {selectedButton.role !== 'spacer' && selectedButton.role !== 'dual' ? (
                   <button
                     type="button"
-                    onClick={() =>
-                      onUpdateButton({
-                        ...selectedButton,
-                        accent: !(selectedButton.accent ?? selectedButton.role === 'power'),
-                      })
-                    }
+                    onClick={() => setShowIconPicker((v) => !v)}
                     className={`min-h-[38px] px-3 text-[11px] font-medium rounded-lg border cursor-pointer ${
-                      selectedButton.accent ?? selectedButton.role === 'power'
+                      showIconPicker || (selectedButton.customIcon && selectedButton.customIcon !== 'none')
                         ? 'border-orange-500 text-orange-400 bg-orange-950/40'
                         : 'border-zinc-700 text-zinc-300 bg-zinc-900'
                     }`}
                   >
-                    Wyróżniony kolor
+                    Ikona
                   </button>
                 ) : (
                   <span className="text-[11px] text-zinc-500">
@@ -905,6 +1041,36 @@ export function RemoteButtonGrid({
                   )}
                 </div>
               </div>
+
+              {showIconPicker && selectedButton.role !== 'spacer' && selectedButton.role !== 'dual' && (
+                <div className="pt-2 border-t border-zinc-800">
+                  <span className="block text-[11px] text-zinc-400 mb-2">Wybierz ikonę przycisku</span>
+                  <div className="grid grid-cols-7 gap-1.5">
+                    {CUSTOM_ICON_LIST.map((item) => {
+                      const active = (selectedButton.customIcon ?? 'none') === item.id;
+                      const preview = renderCustomIcon(item.id);
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          title={item.label}
+                          aria-label={`Ikona: ${item.label}`}
+                          onClick={() =>
+                            onUpdateButton({ ...selectedButton, customIcon: item.id })
+                          }
+                          className={`min-h-[36px] rounded-lg flex items-center justify-center text-[10px] font-medium cursor-pointer border transition-colors ${
+                            active
+                              ? 'bg-orange-600 text-white border-orange-500'
+                              : 'bg-zinc-900 text-zinc-300 border-zinc-700 hover:bg-zinc-800'
+                          }`}
+                        >
+                          {preview ?? 'Auto'}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               {showIrCodes && selectedButton.role !== 'spacer' && (
                 <div className="pt-2 border-t border-zinc-800 space-y-2.5">

@@ -1,4 +1,11 @@
-import { APConfig, CapturedSignal, ConnectionSettings, EspDeviceInfo, IRSignal } from '../types/ir';
+import {
+  APConfig,
+  CapturedSignal,
+  ConnectionSettings,
+  EspDeviceInfo,
+  EspTimerStatus,
+  IRSignal,
+} from '../types/ir';
 
 function normalizeBaseUrl(url: string): string {
   const trimmed = url.trim().replace(/\/+$/, '');
@@ -7,6 +14,12 @@ function normalizeBaseUrl(url: string): string {
     return trimmed;
   }
   return `http://${trimmed}`;
+}
+
+function getCandidateUrls(primaryUrl: string, apIpFallback = '192.168.4.1'): string[] {
+  const primary = normalizeBaseUrl(primaryUrl);
+  const candidates = [primary, 'http://ir-pilot.local', `http://${apIpFallback}`];
+  return Array.from(new Set(candidates.map((u) => normalizeBaseUrl(u))));
 }
 
 async function fetchWithTimeout(
@@ -26,17 +39,44 @@ async function fetchWithTimeout(
   }
 }
 
+async function fetchWithFallback(
+  settings: ConnectionSettings,
+  path: string,
+  options: RequestInit,
+  apIpFallback = '192.168.4.1'
+): Promise<{ res: Response; baseUrl: string; switched: boolean }> {
+  const urls = getCandidateUrls(settings.endpointUrl, apIpFallback);
+  let lastError: unknown = null;
+
+  for (let i = 0; i < urls.length; i++) {
+    const baseUrl = urls[i];
+    const timeout = i === 0 ? settings.timeoutMs : Math.min(settings.timeoutMs, 1500);
+    try {
+      const res = await fetchWithTimeout(`${baseUrl}${path}`, options, timeout);
+      return { res, baseUrl, switched: i > 0 };
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  throw lastError ?? new Error('Brak odpowiedzi z ESP8266');
+}
+
 export async function pingEsp8266(
-  settings: ConnectionSettings
-): Promise<{ ok: boolean; info?: EspDeviceInfo; error?: string }> {
-  const baseUrl = normalizeBaseUrl(settings.endpointUrl);
+  settings: ConnectionSettings,
+  apIpFallback = '192.168.4.1'
+): Promise<{ ok: boolean; info?: EspDeviceInfo; resolvedUrl?: string; error?: string }> {
   try {
-    const res = await fetchWithTimeout(`${baseUrl}/api/info`, { method: 'GET' }, settings.timeoutMs);
+    const { res, baseUrl, switched } = await fetchWithFallback(
+      settings,
+      '/api/info',
+      { method: 'GET' },
+      apIpFallback
+    );
     if (!res.ok) {
       return { ok: false, error: `HTTP ${res.status}` };
     }
     const info = (await res.json()) as EspDeviceInfo;
-    return { ok: true, info };
+    return { ok: true, info, resolvedUrl: switched ? baseUrl : undefined };
   } catch (err) {
     const msg =
       err instanceof Error && err.name === 'AbortError'
@@ -48,8 +88,9 @@ export async function pingEsp8266(
 
 export async function sendIrSignal(
   settings: ConnectionSettings,
-  signal: IRSignal
-): Promise<{ ok: boolean; note: string }> {
+  signal: IRSignal,
+  apIpFallback = '192.168.4.1'
+): Promise<{ ok: boolean; note: string; resolvedUrl?: string }> {
   if (settings.mode === 'preview') {
     return {
       ok: true,
@@ -57,10 +98,10 @@ export async function sendIrSignal(
     };
   }
 
-  const baseUrl = normalizeBaseUrl(settings.endpointUrl);
   try {
-    const res = await fetchWithTimeout(
-      `${baseUrl}/api/send`,
+    const { res, baseUrl, switched } = await fetchWithFallback(
+      settings,
+      '/api/send',
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -73,13 +114,17 @@ export async function sendIrSignal(
           raw: signal.raw ?? [],
         }),
       },
-      settings.timeoutMs
+      apIpFallback
     );
 
     if (!res.ok) {
       return { ok: false, note: `Błąd ESP8266: HTTP ${res.status}` };
     }
-    return { ok: true, note: `Nadano przez ${baseUrl}` };
+    return {
+      ok: true,
+      note: switched ? `Auto-przełączono na ${baseUrl}` : `Nadano przez ${baseUrl}`,
+      resolvedUrl: switched ? baseUrl : undefined,
+    };
   } catch (err) {
     const note =
       err instanceof Error && err.name === 'AbortError'
@@ -90,21 +135,22 @@ export async function sendIrSignal(
 }
 
 export async function startIrLearning(
-  settings: ConnectionSettings
-): Promise<{ ok: boolean; error?: string }> {
+  settings: ConnectionSettings,
+  apIpFallback = '192.168.4.1'
+): Promise<{ ok: boolean; resolvedUrl?: string; error?: string }> {
   if (settings.mode === 'preview') {
     return { ok: true };
   }
 
-  const baseUrl = normalizeBaseUrl(settings.endpointUrl);
   try {
-    const res = await fetchWithTimeout(
-      `${baseUrl}/api/learn/start`,
+    const { res, baseUrl, switched } = await fetchWithFallback(
+      settings,
+      '/api/learn/start',
       { method: 'POST' },
-      settings.timeoutMs
+      apIpFallback
     );
     if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
-    return { ok: true };
+    return { ok: true, resolvedUrl: switched ? baseUrl : undefined };
   } catch {
     return { ok: false, error: 'Brak połączenia z ESP8266' };
   }
@@ -121,6 +167,97 @@ export async function pollIrLearning(
     return { ok: true, data };
   } catch {
     return { ok: false, error: 'Błąd odczytu z ESP8266' };
+  }
+}
+
+export async function getEspTimer(
+  settings: ConnectionSettings,
+  apIpFallback = '192.168.4.1'
+): Promise<{ ok: boolean; status?: EspTimerStatus; resolvedUrl?: string }> {
+  if (settings.mode === 'preview') {
+    return { ok: true, status: { active: false, remainingSec: 0 } };
+  }
+  try {
+    const { res, baseUrl, switched } = await fetchWithFallback(
+      settings,
+      '/api/timer',
+      { method: 'GET' },
+      apIpFallback
+    );
+    if (!res.ok) return { ok: false };
+    const status = (await res.json()) as EspTimerStatus;
+    return { ok: true, status, resolvedUrl: switched ? baseUrl : undefined };
+  } catch {
+    return { ok: false };
+  }
+}
+
+export async function setEspTimer(
+  settings: ConnectionSettings,
+  delaySec: number,
+  label: string,
+  signal: IRSignal,
+  apIpFallback = '192.168.4.1'
+): Promise<{ ok: boolean; status?: EspTimerStatus; error?: string; resolvedUrl?: string }> {
+  if (settings.mode === 'preview') {
+    return {
+      ok: true,
+      status: {
+        active: true,
+        remainingSec: delaySec,
+        label,
+        protocol: signal.protocol,
+        code: signal.code,
+      },
+    };
+  }
+  try {
+    const { res, baseUrl, switched } = await fetchWithFallback(
+      settings,
+      '/api/timer',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          delaySec,
+          label,
+          protocol: signal.protocol,
+          code: signal.code,
+          bits: signal.bits,
+          repeat: signal.repeat ?? 1,
+          khz: signal.frequencyKhz ?? 38,
+          raw: signal.raw ?? [],
+        }),
+      },
+      apIpFallback
+    );
+    if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+    const status = (await res.json()) as EspTimerStatus;
+    return { ok: true, status, resolvedUrl: switched ? baseUrl : undefined };
+  } catch {
+    return { ok: false, error: 'Brak połączenia z ESP8266' };
+  }
+}
+
+export async function cancelEspTimer(
+  settings: ConnectionSettings,
+  apIpFallback = '192.168.4.1'
+): Promise<{ ok: boolean; resolvedUrl?: string }> {
+  if (settings.mode === 'preview') return { ok: true };
+  try {
+    const { res, baseUrl, switched } = await fetchWithFallback(
+      settings,
+      '/api/timer',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cancel: true }),
+      },
+      apIpFallback
+    );
+    return { ok: res.ok, resolvedUrl: switched ? baseUrl : undefined };
+  } catch {
+    return { ok: false };
   }
 }
 
