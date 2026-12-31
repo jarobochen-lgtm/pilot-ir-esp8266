@@ -62,6 +62,47 @@ jobs:
           }
           EOF
 
+      - name: Ustaw ikonę aplikacji Android
+        run: |
+          SRC="public/pwa-512x512.png"
+          [ -f "$SRC" ] || SRC="public/pwa-192x192.png"
+          if [ ! -f "$SRC" ]; then
+            echo "Brak ikony źródłowej — pomijam."
+            exit 0
+          fi
+          python3 - "$SRC" << 'PYEOF' || true
+          import os, sys
+          src = sys.argv[1]
+          res_root = "android/app/src/main/res"
+          sizes = {
+              "mipmap-mdpi": (48, 108),
+              "mipmap-hdpi": (72, 162),
+              "mipmap-xhdpi": (96, 216),
+              "mipmap-xxhdpi": (144, 324),
+              "mipmap-xxxhdpi": (192, 432),
+          }
+          try:
+              from PIL import Image
+              img = Image.open(src).convert("RGBA")
+              for folder, (legacy_px, fg_px) in sizes.items():
+                  d = os.path.join(res_root, folder)
+                  os.makedirs(d, exist_ok=True)
+                  legacy = img.resize((legacy_px, legacy_px), Image.LANCZOS)
+                  legacy.save(os.path.join(d, "ic_launcher.png"))
+                  legacy.save(os.path.join(d, "ic_launcher_round.png"))
+                  fg = img.resize((fg_px, fg_px), Image.LANCZOS)
+                  fg.save(os.path.join(d, "ic_launcher_foreground.png"))
+              print("Wygenerowano ikony APK przez Pillow.")
+          except Exception:
+              import shutil
+              for folder in sizes:
+                  d = os.path.join(res_root, folder)
+                  os.makedirs(d, exist_ok=True)
+                  for name in ("ic_launcher.png", "ic_launcher_round.png", "ic_launcher_foreground.png"):
+                      shutil.copyfile(src, os.path.join(d, name))
+              print("Skopiowano ikonę APK bez skalowania (fallback).")
+          PYEOF
+
       - name: Zbuduj plik APK (debug)
         working-directory: android
         run: |

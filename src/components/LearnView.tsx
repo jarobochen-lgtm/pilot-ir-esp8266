@@ -37,20 +37,32 @@ export function LearnView({ devices, connection, onAssignSignal }: LearnViewProp
 
   useEffect(() => {
     if (!listening || connection.mode !== 'hardware') return;
+    let cancelled = false;
+    let inFlight = false;
 
     const interval = window.setInterval(async () => {
-      const res = await pollIrLearning(connection);
-      if (res.ok && res.data?.captured) {
-        setCaptured({
-          ...res.data,
-          timestamp: new Date().toLocaleTimeString('pl-PL'),
-        });
-        setListening(false);
-        setStatusMessage('Odebrano i zdekodowano ramkę IR z odbiornika ESP8266.');
+      if (inFlight || cancelled) return;
+      inFlight = true;
+      try {
+        const res = await pollIrLearning(connection);
+        if (!cancelled && res.ok && res.data?.captured) {
+          setCaptured({
+            ...res.data,
+            raw: Array.isArray(res.data.raw) ? res.data.raw : [],
+            timestamp: new Date().toLocaleTimeString('pl-PL'),
+          });
+          setListening(false);
+          setStatusMessage('Odebrano i zdekodowano ramkę IR z odbiornika ESP8266.');
+        }
+      } finally {
+        inFlight = false;
       }
-    }, 1000);
+    }, 900);
 
-    return () => window.clearInterval(interval);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+    };
   }, [listening, connection]);
 
   const handleStartListen = async () => {
@@ -101,7 +113,7 @@ export function LearnView({ devices, connection, onAssignSignal }: LearnViewProp
         protocol: captured.protocol,
         code: captured.code,
         bits: captured.bits,
-        raw: captured.protocol === 'RAW' ? captured.raw : undefined,
+        raw: captured.protocol === 'RAW' || captured.bits > 64 ? captured.raw : undefined,
       }
     );
 
@@ -113,7 +125,7 @@ export function LearnView({ devices, connection, onAssignSignal }: LearnViewProp
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-      <div className="lg:col-span-7 space-y-6">
+      <div className="lg:col-span-7 space-y-6 min-w-0">
         <div className="bg-white border border-zinc-200 rounded-2xl p-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-zinc-100">
             <div>
@@ -163,36 +175,38 @@ export function LearnView({ devices, connection, onAssignSignal }: LearnViewProp
         </div>
 
         {/* Wizualizacja przechwyconej ramki */}
-        <div className="bg-white border border-zinc-200 rounded-2xl p-6">
+        <div className="bg-white border border-zinc-200 rounded-2xl p-5 sm:p-6 min-w-0 overflow-hidden">
           <h2 className="font-display text-base font-semibold text-zinc-900 mb-4">
             Analizator przechwyconej ramki
           </h2>
 
           {captured ? (
-            <div className="space-y-5">
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pb-4 border-b border-zinc-100">
-                <div>
-                  <div className="text-xs text-zinc-500">Protokół</div>
-                  <div className="font-mono text-base font-semibold text-zinc-900 mt-0.5">
-                    {captured.protocol}
-                  </div>
-                </div>
-                <div>
+            <div className="space-y-5 min-w-0">
+              <div className="space-y-4 pb-4 border-b border-zinc-100">
+                <div className="min-w-0">
                   <div className="text-xs text-zinc-500">Kod HEX</div>
-                  <div className="font-mono text-base font-semibold text-orange-600 mt-0.5">
+                  <div className="font-mono text-base sm:text-lg font-semibold text-orange-600 mt-0.5 break-all">
                     {captured.code}
                   </div>
                 </div>
-                <div>
-                  <div className="text-xs text-zinc-500">Długość</div>
-                  <div className="font-mono text-base font-semibold text-zinc-900 mt-0.5 tabular-nums">
-                    {captured.bits} bitów
+                <div className="grid grid-cols-3 gap-3 min-w-0">
+                  <div className="min-w-0">
+                    <div className="text-xs text-zinc-500">Protokół</div>
+                    <div className="font-mono text-sm sm:text-base font-semibold text-zinc-900 mt-0.5 break-words">
+                      {captured.protocol}
+                    </div>
                   </div>
-                </div>
-                <div>
-                  <div className="text-xs text-zinc-500">Czas odczytu</div>
-                  <div className="font-mono text-sm font-medium text-zinc-700 mt-1 tabular-nums">
-                    {captured.timestamp}
+                  <div className="min-w-0">
+                    <div className="text-xs text-zinc-500">Długość</div>
+                    <div className="font-mono text-sm sm:text-base font-semibold text-zinc-900 mt-0.5 tabular-nums">
+                      {captured.bits} bitów
+                    </div>
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs text-zinc-500">Czas odczytu</div>
+                    <div className="font-mono text-xs sm:text-sm font-medium text-zinc-700 mt-1 tabular-nums">
+                      {captured.timestamp}
+                    </div>
                   </div>
                 </div>
               </div>

@@ -1,7 +1,16 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { X, Wifi, CheckCircle2, AlertCircle } from 'lucide-react';
 import { ConnectionSettings, EspDeviceInfo } from '../types/ir';
 import { pingEsp8266 } from '../utils/espClient';
+
+function formatEndpointUrl(raw: string, fallbackIp: string): string {
+  const cleaned = raw.trim().replace(/\/+$/, '');
+  if (!cleaned) return `http://${fallbackIp}`;
+  if (cleaned.startsWith('http://') || cleaned.startsWith('https://')) {
+    return cleaned;
+  }
+  return `http://${cleaned}`;
+}
 
 interface ConnectionModalProps {
   isOpen: boolean;
@@ -28,13 +37,24 @@ export function ConnectionModal({
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null);
 
+  useEffect(() => {
+    if (isOpen) {
+      setDraftUrl(settings.endpointUrl);
+      setDraftMode(settings.mode);
+      setDraftTimeout(settings.timeoutMs);
+      setTestResult(null);
+    }
+  }, [isOpen, settings.endpointUrl, settings.mode, settings.timeoutMs]);
+
   if (!isOpen) return null;
 
   const handleTest = async () => {
     setTesting(true);
     setTestResult(null);
+    const normalized = formatEndpointUrl(draftUrl, apIpFallback);
+    setDraftUrl(normalized);
     const candidate: ConnectionSettings = {
-      endpointUrl: draftUrl,
+      endpointUrl: normalized,
       mode: 'hardware',
       timeoutMs: draftTimeout,
     };
@@ -43,9 +63,13 @@ export function ConnectionModal({
     if (res.ok && res.info) {
       onUpdateEspInfo(res.info);
       setDraftMode('hardware');
+      const staPart =
+        res.info.staConnected && res.info.staIp
+          ? ` · STA: ${res.info.staIp}`
+          : '';
       setTestResult({
         ok: true,
-        text: `Połączono z ESP8266 (${res.info.apSsid} · ${res.info.ip} · TX GPIO${res.info.txPin})`,
+        text: `Połączono z ESP8266 (${res.info.apSsid} · AP: ${res.info.ip}${staPart} · TX GPIO${res.info.txPin})`,
       });
     } else {
       onUpdateEspInfo(null);
@@ -58,7 +82,7 @@ export function ConnectionModal({
 
   const handleSave = () => {
     onSaveSettings({
-      endpointUrl: draftUrl.trim() || `http://${apIpFallback}`,
+      endpointUrl: formatEndpointUrl(draftUrl, apIpFallback),
       mode: draftMode,
       timeoutMs: draftTimeout,
     });
@@ -118,8 +142,9 @@ export function ConnectionModal({
               </button>
             </div>
             <p className="mt-2 text-xs text-zinc-500 leading-relaxed">
-              W trybie ESP8266 połącz telefon z siecią Wi-Fi AP modułu (domyślnie{' '}
-              <span className="font-mono text-zinc-700">192.168.4.1</span>). Tryb podglądu pozwala testować przyciski bez fizycznej płytki.
+              W trybie AP użyj <span className="font-mono text-zinc-700">http://{apIpFallback}</span>.
+              W trybie <strong className="text-zinc-700">AP + Router (STA)</strong> wpisz adres IP z routera lub stały adres{' '}
+              <span className="font-mono text-zinc-700">http://ir-pilot.local</span> (mDNS).
             </p>
           </div>
 
@@ -127,22 +152,38 @@ export function ConnectionModal({
             <label htmlFor="esp-url-input" className="block text-sm font-medium text-zinc-800 mb-1.5">
               Adres API modułu ESP8266
             </label>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <input
                 id="esp-url-input"
                 type="text"
                 value={draftUrl}
                 onChange={(e) => setDraftUrl(e.target.value)}
-                placeholder="http://192.168.4.1"
-                className="flex-1 min-h-[44px] px-3.5 py-2 text-sm font-mono bg-white border border-zinc-300 rounded-xl focus:outline-none focus:border-orange-600"
+                placeholder="http://192.168.4.1 lub http://ir-pilot.local"
+                className="flex-1 min-w-[200px] min-h-[44px] px-3.5 py-2 text-sm font-mono bg-white border border-zinc-300 rounded-xl focus:outline-none focus:border-orange-600"
               />
               <button
                 type="button"
                 onClick={() => setDraftUrl(`http://${apIpFallback}`)}
                 className="px-3 min-h-[44px] text-xs font-medium text-zinc-700 bg-zinc-100 hover:bg-zinc-200 rounded-xl whitespace-nowrap shrink-0 cursor-pointer"
               >
-                Domyślne AP
+                Adres AP
               </button>
+              <button
+                type="button"
+                onClick={() => setDraftUrl('http://ir-pilot.local')}
+                className="px-3 min-h-[44px] text-xs font-medium text-zinc-700 bg-zinc-100 hover:bg-zinc-200 rounded-xl whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                ir-pilot.local
+              </button>
+              {espInfo?.staConnected && espInfo.staIp && (
+                <button
+                  type="button"
+                  onClick={() => setDraftUrl(`http://${espInfo.staIp}`)}
+                  className="px-3 min-h-[44px] text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  Użyj IP STA ({espInfo.staIp})
+                </button>
+              )}
             </div>
           </div>
 
@@ -183,7 +224,8 @@ export function ConnectionModal({
             <div className="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200 text-xs text-zinc-600 space-y-1">
               <div className="font-medium text-zinc-900">Ostatnie dane z płytki</div>
               <div className="font-mono">
-                {espInfo.apSsid} · {espInfo.ip} · TX GPIO{espInfo.txPin} · RX GPIO{espInfo.rxPin}
+                {espInfo.apSsid} · AP: {espInfo.ip}
+                {espInfo.staConnected && espInfo.staIp ? ` · STA: ${espInfo.staIp}` : ''} · TX GPIO{espInfo.txPin} · RX GPIO{espInfo.rxPin}
               </div>
             </div>
           )}

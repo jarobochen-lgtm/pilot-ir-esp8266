@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   CheckCircle2,
   AlertCircle,
@@ -7,36 +7,59 @@ import {
   EyeOff,
   RotateCcw,
   Send,
+  Upload,
   Wifi,
 } from 'lucide-react';
 import { BOARD_PRESETS, DEFAULT_AP_CONFIG } from '../data/presets';
-import { APConfig, AppExperienceMode, BoardPresetId, ConnectionSettings } from '../types/ir';
+import {
+  APConfig,
+  AppExperienceMode,
+  BoardPresetId,
+  ConnectionSettings,
+  EspDeviceInfo,
+} from '../types/ir';
 import { pushApConfigToEsp } from '../utils/espClient';
 
 interface ApConfigViewProps {
   config: APConfig;
   onChange: (next: APConfig) => void;
   connection: ConnectionSettings;
+  espInfo: EspDeviceInfo | null;
   onGoToFirmware: () => void;
   appMode: AppExperienceMode;
   onSwitchAppMode: (mode: AppExperienceMode) => void;
   onOpenConnection: () => void;
   onExportOfflineHtml: () => void;
+  onExportBackup: () => void;
+  onImportBackup: (file: File) => Promise<{ ok: boolean; message: string }>;
 }
 
 export function ApConfigView({
   config,
   onChange,
   connection,
+  espInfo,
   onGoToFirmware,
   appMode,
   onSwitchAppMode,
   onOpenConnection,
   onExportOfflineHtml,
+  onExportBackup,
+  onImportBackup,
 }: ApConfigViewProps) {
   const [showPass, setShowPass] = useState(false);
   const [sending, setSending] = useState(false);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  const [backupFeedback, setBackupFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleBackupFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const res = await onImportBackup(file);
+    setBackupFeedback({ ok: res.ok, text: res.message });
+  };
 
   const activeBoard =
     BOARD_PRESETS.find((b) => b.id === config.boardPreset) ?? BOARD_PRESETS[0];
@@ -97,6 +120,11 @@ export function ApConfigView({
                     {connection.mode === 'hardware' ? 'Sprzętowy HTTP' : 'Podgląd lokalny'}
                   </strong>{' '}
                   · Adres: <span className="font-mono text-zinc-800">{connection.endpointUrl}</span>
+                  {espInfo?.staConnected && espInfo.staIp && (
+                    <>
+                      {' '}· STA: <span className="font-mono text-emerald-700">{espInfo.staIp}</span>
+                    </>
+                  )}
                 </p>
               </div>
             </div>
@@ -438,6 +466,21 @@ export function ApConfigView({
               <span className="font-mono font-medium text-zinc-900">http://{config.apIp}</span>
             </div>
             <div className="py-2.5 flex justify-between gap-2">
+              <span className="text-zinc-500">Adres mDNS</span>
+              <span className="font-mono font-medium text-zinc-900">
+                http://{espInfo?.mdns || 'ir-pilot.local'}
+              </span>
+            </div>
+            {espInfo?.staConnected && espInfo.staIp && (
+              <div className="py-2.5 flex justify-between gap-2">
+                <span className="text-zinc-500">Adres STA (router)</span>
+                <span className="font-mono font-semibold text-emerald-700">
+                  http://{espInfo.staIp}
+                  {espInfo.staRssi ? ` (${espInfo.staRssi} dBm)` : ''}
+                </span>
+              </div>
+            )}
+            <div className="py-2.5 flex justify-between gap-2">
               <span className="text-zinc-500">Kanał / Klienci</span>
               <span className="font-mono text-zinc-900 tabular-nums">
                 CH {config.apChannel} · max {config.apMaxClients}
@@ -525,6 +568,61 @@ export function ApConfigView({
                 <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 text-red-700" />
               )}
               <span>{feedback.text}</span>
+            </div>
+          )}
+        </div>
+
+        <div className="bg-white border border-zinc-200 rounded-2xl p-6 space-y-3.5">
+          <div>
+            <h2 className="font-display text-base font-semibold text-zinc-900">
+              Kopia zapasowa pilotów (JSON)
+            </h2>
+            <p className="text-xs text-zinc-500 mt-1">
+              Zapisz wszystkie piloty, przyciski i ustawienia do pliku JSON lub przywróć je na innym telefonie.
+            </p>
+          </div>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="application/json,.json"
+            onChange={handleBackupFileChange}
+            className="hidden"
+          />
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                onExportBackup();
+                setBackupFeedback({ ok: true, text: 'Pobrano plik kopii zapasowej JSON.' });
+              }}
+              className="min-h-[44px] px-3 py-2 text-xs font-semibold text-zinc-900 bg-zinc-100 hover:bg-zinc-200 rounded-xl flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <Download className="w-4 h-4 shrink-0" />
+              <span>Eksportuj</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="min-h-[44px] px-3 py-2 text-xs font-semibold text-zinc-900 bg-white border border-zinc-300 hover:bg-zinc-50 rounded-xl flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <Upload className="w-4 h-4 shrink-0" />
+              <span>Importuj</span>
+            </button>
+          </div>
+          {backupFeedback && (
+            <div
+              className={`p-3 rounded-xl border text-xs flex items-start gap-2 ${
+                backupFeedback.ok
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                  : 'bg-red-50 border-red-200 text-red-900'
+              }`}
+            >
+              {backupFeedback.ok ? (
+                <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0 text-emerald-700" />
+              ) : (
+                <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 text-red-700" />
+              )}
+              <span>{backupFeedback.text}</span>
             </div>
           )}
         </div>

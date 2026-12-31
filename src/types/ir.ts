@@ -6,7 +6,12 @@ export type IRProtocol =
   | 'RC6'
   | 'LG'
   | 'PANASONIC'
-  | 'RAW';
+  | 'PIONEER'
+  | 'JVC'
+  | 'SHARP'
+  | 'DENON'
+  | 'RAW'
+  | (string & {});
 
 export type DeviceCategory = 'tv' | 'ac' | 'audio' | 'stb' | 'custom';
 export type AppExperienceMode = 'pilot' | 'studio';
@@ -117,6 +122,10 @@ export interface EspDeviceInfo {
   mode: string;
   apSsid: string;
   ip: string;
+  staConnected?: boolean;
+  staIp?: string;
+  staRssi?: number;
+  mdns?: string;
   txPin: number;
   rxPin: number;
   uptimeSec: number;

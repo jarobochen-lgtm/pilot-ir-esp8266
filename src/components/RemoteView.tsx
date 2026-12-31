@@ -46,7 +46,14 @@ interface RemoteViewProps {
   ) => void;
 }
 
-const PROTOCOLS: IRProtocol[] = ['NEC', 'SAMSUNG', 'SONY', 'RC5', 'RC6', 'LG', 'PANASONIC', 'RAW'];
+const PROTOCOLS: IRProtocol[] = ['NEC', 'SAMSUNG', 'SONY', 'RC5', 'RC6', 'LG', 'PANASONIC', 'PIONEER', 'JVC', 'SHARP', 'DENON', 'RAW'];
+
+function getProtocolOptions(current?: string): IRProtocol[] {
+  if (current && !PROTOCOLS.includes(current)) {
+    return [current, ...PROTOCOLS];
+  }
+  return PROTOCOLS;
+}
 
 const AC_MODES: NonNullable<RemoteDevice['acState']>['mode'][] = [
   'Chłodzenie',
@@ -112,27 +119,38 @@ export function RemoteView({
 
   useEffect(() => {
     if (!learnMode || !listening || connection.mode !== 'hardware') return;
+    let cancelled = false;
+    let inFlight = false;
     const timer = window.setInterval(async () => {
-      const res = await pollIrLearning(connection);
-      if (res.ok && res.data?.captured) {
-        setCaptured({
-          protocol: res.data.protocol,
-          code: res.data.code,
-          bits: res.data.bits,
-          raw: res.data.protocol === 'RAW' ? res.data.raw : undefined,
-        });
-        setListening(false);
-        setLearnNotice('Kod odebrany — kliknij przycisk na pilocie, aby go nadpisać.');
+      if (inFlight || cancelled) return;
+      inFlight = true;
+      try {
+        const res = await pollIrLearning(connection);
+        if (!cancelled && res.ok && res.data?.captured) {
+          setCaptured({
+            protocol: res.data.protocol,
+            code: res.data.code,
+            bits: res.data.bits,
+            raw: res.data.protocol === 'RAW' || res.data.bits > 64 ? res.data.raw : undefined,
+          });
+          setListening(false);
+          setLearnNotice(`Odebrano: ${res.data.protocol} · ${res.data.code} (${res.data.bits}b) — kliknij przycisk, aby nadpisać.`);
+        }
+      } finally {
+        inFlight = false;
       }
     }, 800);
-    return () => window.clearInterval(timer);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
   }, [learnMode, listening, connection]);
 
   if (!activeDevice) {
     return null;
   }
 
-  const beginHardwareListen = async () => {
+  const beginHardwareListen = async (preserveNotice = false) => {
     if (connection.mode !== 'hardware') {
       setListening(true);
       return;
@@ -140,7 +158,9 @@ export function RemoteView({
     const res = await startIrLearning(connection);
     if (res.ok) {
       setListening(true);
-      setLearnNotice('Skieruj oryginalny pilot w odbiornik ESP8266...');
+      if (!preserveNotice) {
+        setLearnNotice('Skieruj oryginalny pilot w odbiornik ESP8266...');
+      }
     } else {
       setListening(false);
       setLearnNotice(res.error ?? 'Błąd startu nasłuchu IR w ESP8266.');
@@ -162,27 +182,40 @@ export function RemoteView({
 
   const handleLearnButtonClick = async (btn: RemoteButton, part: 'primary' | 'secondary') => {
     if (!captured) {
+      const sig = part === 'secondary' && btn.secondarySignal ? btn.secondarySignal : btn.signal;
+      const lbl =
+        btn.role === 'dual'
+          ? `${btn.label} (${part === 'primary' ? btn.primaryLabel || '+' : btn.secondaryLabel || '-'})`
+          : btn.label;
+      setHoveredInfo({ label: lbl, signal: sig });
       setLearnNotice('Najpierw odbierz sygnał IR (lub wybierz próbkę powyżej).');
       return;
     }
+    const assignedCopy = {
+      protocol: captured.protocol,
+      code: captured.code,
+      bits: captured.bits,
+      raw: captured.raw ? [...captured.raw] : undefined,
+    };
     const targetId = btn.role === 'dual' ? `${btn.id}::${part}` : btn.id;
-    onAssignSignal(activeDevice.id, targetId, '', captured);
+    onAssignSignal(activeDevice.id, targetId, '', assignedCopy);
 
     const partText =
       btn.role === 'dual'
         ? ` (${part === 'primary' ? btn.primaryLabel || '+' : btn.secondaryLabel || '-'})`
         : '';
+    setHoveredInfo({ label: `${btn.label}${partText}`, signal: assignedCopy });
     setLastAssignedKey(btn.role === 'dual' ? targetId : btn.id);
     window.setTimeout(() => setLastAssignedKey(null), 900);
 
     setTxFlash(true);
     window.setTimeout(() => setTxFlash(false), 180);
 
-    setLearnNotice(`Nadpisano: ${btn.label}${partText} → ${captured.code}`);
+    setLearnNotice(`Nadpisano: ${btn.label}${partText} → ${assignedCopy.protocol} ${assignedCopy.code}`);
     setCaptured(null);
 
     if (connection.mode === 'hardware') {
-      await beginHardwareListen();
+      await beginHardwareListen(true);
     } else {
       setListening(true);
     }
@@ -283,6 +316,14 @@ export function RemoteView({
 
       {learnMode && (
         <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-3 space-y-2">
+          {captured && (
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 px-2.5 py-1.5 rounded-xl bg-emerald-950/70 border border-emerald-700/60 text-xs">
+              <span className="text-emerald-300 font-medium shrink-0">Odebrany kod:</span>
+              <span className="font-mono font-semibold text-white break-all min-w-0">
+                {captured.protocol} · {captured.code} ({captured.bits}b)
+              </span>
+            </div>
+          )}
           <div className="flex items-center justify-between gap-2 text-xs">
             {hoveredInfo ? (
               <div className="min-w-0">
@@ -294,7 +335,7 @@ export function RemoteView({
                 </span>
               </div>
             ) : (
-              <span className="text-zinc-300 truncate">
+              <span className="text-zinc-300 break-words">
                 {learnNotice ??
                   (captured
                     ? 'Kliknij przycisk na pilocie, aby nadpisać jego kod.'
@@ -304,7 +345,7 @@ export function RemoteView({
             {connection.mode === 'hardware' && (
               <button
                 type="button"
-                onClick={beginHardwareListen}
+                onClick={() => beginHardwareListen(false)}
                 className="px-2 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-[11px] font-medium text-zinc-200 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 Nasłuchuj
@@ -1000,7 +1041,7 @@ export function RemoteView({
                           }
                           className="w-full min-h-[40px] px-2.5 py-1.5 text-sm font-mono bg-white border border-zinc-300 rounded-xl focus:outline-none focus:border-orange-600"
                         >
-                          {PROTOCOLS.map((p) => (
+                          {getProtocolOptions(selectedButton.signal.protocol).map((p) => (
                             <option key={p} value={p}>
                               {p}
                             </option>
@@ -1113,7 +1154,7 @@ export function RemoteView({
                               }
                               className="w-full min-h-[40px] px-2.5 py-1.5 text-sm font-mono bg-white border border-zinc-300 rounded-xl focus:outline-none focus:border-orange-600"
                             >
-                              {PROTOCOLS.map((p) => (
+                              {getProtocolOptions(secSignal.protocol).map((p) => (
                                 <option key={p} value={p}>
                                   {p}
                                 </option>
@@ -1196,7 +1237,7 @@ export function RemoteView({
                         }
                         className="w-full min-h-[44px] px-3 py-2 text-sm font-mono border border-zinc-300 rounded-xl bg-white focus:outline-none focus:border-orange-600"
                       >
-                        {PROTOCOLS.map((p) => (
+                        {getProtocolOptions(selectedButton.signal.protocol).map((p) => (
                           <option key={p} value={p}>
                             {p}
                           </option>

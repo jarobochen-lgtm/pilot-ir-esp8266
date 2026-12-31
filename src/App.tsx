@@ -15,7 +15,7 @@ import {
   RemoteDevice,
   TransmissionEntry,
 } from './types/ir';
-import { sendIrSignal } from './utils/espClient';
+import { pingEsp8266, sendIrSignal } from './utils/espClient';
 import { exportStandaloneHtml } from './utils/espFirmware';
 import { AppTab, TopBar } from './components/TopBar';
 import { RemoteView } from './components/RemoteView';
@@ -67,16 +67,25 @@ function loadFromStorage<T>(key: string, fallback: T): T {
 }
 
 const PIONEER_SEED_KEY = 'ir_studio_pioneer_seeded_v1';
+const PIONEER_CODES_V2_KEY = 'ir_studio_pioneer_codes_v2';
 
 function loadInitialDevices(): { devices: RemoteDevice[]; activeId: string } {
-  const storedDevices = loadFromStorage<RemoteDevice[]>(STORAGE_KEYS.devices, INITIAL_DEVICES);
+  let storedDevices = loadFromStorage<RemoteDevice[]>(STORAGE_KEYS.devices, INITIAL_DEVICES);
   const storedActiveId = loadFromStorage<string>(STORAGE_KEYS.activeDeviceId, INITIAL_DEVICES[0].id);
   try {
     if (!window.localStorage.getItem(PIONEER_SEED_KEY)) {
       window.localStorage.setItem(PIONEER_SEED_KEY, '1');
+      window.localStorage.setItem(PIONEER_CODES_V2_KEY, '1');
       const hasPioneer = storedDevices.some((d) => d.id === PIONEER_CU_XR056_DEVICE.id);
       const merged = hasPioneer ? storedDevices : [PIONEER_CU_XR056_DEVICE, ...storedDevices];
       return { devices: merged, activeId: PIONEER_CU_XR056_DEVICE.id };
+    }
+    if (!window.localStorage.getItem(PIONEER_CODES_V2_KEY)) {
+      window.localStorage.setItem(PIONEER_CODES_V2_KEY, '1');
+      storedDevices = storedDevices.map((d) =>
+        d.id === PIONEER_CU_XR056_DEVICE.id ? PIONEER_CU_XR056_DEVICE : d
+      );
+      return { devices: storedDevices, activeId: storedActiveId };
     }
   } catch {
     // ignore storage errors
@@ -126,6 +135,87 @@ export default function App() {
     a.click();
     URL.revokeObjectURL(url);
   };
+
+  const handleExportBackup = () => {
+    const backup = {
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      devices,
+      activeDeviceId,
+      apConfig,
+      connection,
+    };
+    const blob = new Blob([JSON.stringify(backup, null, 2)], {
+      type: 'application/json;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `ir_pilot_backup_${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportBackup = async (file: File): Promise<{ ok: boolean; message: string }> => {
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text) as {
+        devices?: unknown;
+        activeDeviceId?: unknown;
+        apConfig?: unknown;
+        connection?: unknown;
+      };
+      if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.devices) || parsed.devices.length === 0) {
+        return { ok: false, message: 'Nieprawidłowy plik kopii — brak listy pilotów.' };
+      }
+      const validDevices = parsed.devices.filter((d): d is RemoteDevice => {
+        if (!d || typeof d !== 'object') return false;
+        const rec = d as Record<string, unknown>;
+        return typeof rec.id === 'string' && typeof rec.name === 'string' && Array.isArray(rec.buttons);
+      });
+      if (validDevices.length === 0) {
+        return { ok: false, message: 'Plik kopii nie zawiera poprawnych urządzeń.' };
+      }
+      setDevices(validDevices);
+      const nextActive =
+        typeof parsed.activeDeviceId === 'string' &&
+        validDevices.some((d) => d.id === parsed.activeDeviceId)
+          ? parsed.activeDeviceId
+          : validDevices[0].id;
+      setActiveDeviceId(nextActive);
+      if (parsed.apConfig && typeof parsed.apConfig === 'object') {
+        setApConfig((prev) => ({ ...prev, ...(parsed.apConfig as Partial<APConfig>) }));
+      }
+      if (parsed.connection && typeof parsed.connection === 'object') {
+        setConnection((prev) => ({ ...prev, ...(parsed.connection as Partial<ConnectionSettings>) }));
+      }
+      return {
+        ok: true,
+        message: `Zaimportowano ${validDevices.length} ${validDevices.length === 1 ? 'pilota' : 'pilotów'} i ustawienia.`,
+      };
+    } catch {
+      return { ok: false, message: 'Nie udało się odczytać pliku JSON.' };
+    }
+  };
+
+  useEffect(() => {
+    if (connection.mode !== 'hardware') {
+      setEspInfo(null);
+      return;
+    }
+    let cancelled = false;
+    pingEsp8266(connection).then((res) => {
+      if (cancelled) return;
+      if (res.ok && res.info) {
+        setEspInfo(res.info);
+      } else {
+        setEspInfo(null);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [connection.mode, connection.endpointUrl, connection.timeoutMs]);
 
   useEffect(() => {
     window.localStorage.setItem(STORAGE_KEYS.devices, JSON.stringify(devices));
@@ -278,9 +368,11 @@ export default function App() {
 
   const connectionButtonLabel =
     connection.mode === 'hardware'
-      ? espInfo
-        ? `ESP · ${espInfo.ip}`
-        : `ESP · ${connection.endpointUrl.replace(/^https?:\/\//, '')}`
+      ? espInfo?.staConnected && espInfo.staIp
+        ? `ESP · ${espInfo.staIp}`
+        : espInfo
+          ? `ESP · ${espInfo.ip}`
+          : `ESP · ${connection.endpointUrl.replace(/^https?:\/\//, '')}`
       : 'Połącz z ESP';
 
   return (
@@ -330,11 +422,14 @@ export default function App() {
             config={apConfig}
             onChange={setApConfig}
             connection={connection}
+            espInfo={espInfo}
             onGoToFirmware={() => setActiveTab('firmware')}
             appMode={appMode}
             onSwitchAppMode={handleSwitchAppMode}
             onOpenConnection={() => setIsConnOpen(true)}
             onExportOfflineHtml={handleExportOfflineHtml}
+            onExportBackup={handleExportBackup}
+            onImportBackup={handleImportBackup}
           />
         )}
 

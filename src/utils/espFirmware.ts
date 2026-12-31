@@ -38,6 +38,7 @@ export function generateEsp8266Firmware(config: APConfig): string {
 #include <ESP8266WiFi.h>
 #include <ESP8266WebServer.h>
 #include <DNSServer.h>
+#include <ESP8266mDNS.h>
 #include <LittleFS.h>
 #include <ArduinoJson.h>
 #include <IRremoteESP8266.h>
@@ -84,6 +85,7 @@ String capturedProtocol = "UNKNOWN";
 String capturedCode = "0x0";
 uint16_t capturedBits = 0;
 String capturedRawJson = "[]";
+bool lastStaConnected = false;
 
 // Prosty panel awaryjny serwowany prosto z ESP8266 (http://${config.apIp})
 const char INDEX_HTML[] PROGMEM = R"rawliteral(
@@ -101,6 +103,7 @@ button{width:100%;margin-top:16px;padding:12px;border:0;border-radius:10px;backg
 </style></head><body><div class="box">
 <h1>ESP8266 Pilot IR — Tryb AP</h1>
 <p>Moduł działa jako punkt dostępowy. Użyj aplikacji IR Studio lub zapisz nową konfigurację AP poniżej.</p>
+<div id="netInfo" style="margin:0 0 14px;padding:10px 12px;background:#f4f4f5;border:1px solid #e4e4e7;border-radius:10px;font-size:12px;font-family:monospace;line-height:1.5;color:#27272a">Odczyt informacji sieciowych...</div>
 <form id="f">
 <label>Nazwa sieci AP (SSID)</label><input id="ssid" value="${apSsid}" required>
 <label>Hasło AP (min. 8 znaków lub puste = otwarta)</label><input id="pass" type="password" value="${apPass}">
@@ -110,6 +113,19 @@ button{width:100%;margin-top:16px;padding:12px;border:0;border-radius:10px;backg
 <button class="btn-accent" onclick="testSend()">Wyślij testowy sygnał NEC (Power)</button>
 <p id="msg" style="margin-top:12px;font-size:13px"></p>
 <script>
+(async function(){
+  try{
+    const r=await fetch('/api/info');
+    if(!r.ok)return;
+    const d=await r.json();
+    let txt='AP: http://'+d.ip;
+    if(d.staConnected&&d.staIp)txt+='\\nSTA: http://'+d.staIp+' ('+d.staRssi+' dBm)';
+    if(d.mdns)txt+='\\nmDNS: http://'+d.mdns;
+    const el=document.getElementById('netInfo');
+    el.style.whiteSpace='pre-line';
+    el.textContent=txt;
+  }catch(e){}
+})();
 async function testSend(){
   const r=await fetch('/api/send',{method:'POST',headers:{'Content-Type':'application/json'},
   body:JSON.stringify({protocol:'NEC',code:'0x20DF10EF',bits:32,repeat:1})});
@@ -195,24 +211,95 @@ void saveConfigToFS() {
   f.close();
 }
 
+String wifiStatusToText(wl_status_t st) {
+  switch (st) {
+    case WL_CONNECTED: return "Polaczono";
+    case WL_NO_SSID_AVAIL: return "Nie znaleziono sieci (sprawdz SSID i czy to 2.4 GHz)";
+    case WL_WRONG_PASSWORD: return "Bledne haslo Wi-Fi";
+    case WL_CONNECT_FAILED: return "Polaczenie odrzucone";
+    case WL_CONNECTION_LOST: return "Utracono polaczenie";
+    case WL_DISCONNECTED: return "Rozlaczono";
+    case WL_IDLE_STATUS: return "Oczekiwanie (idle)";
+    default: return "Kod statusu: " + String(st);
+  }
+}
+
+void printStaDetails() {
+  Serial.println("----------------------------------------");
+  Serial.println("[Wi-Fi STA] Status:  POLACZONO");
+  Serial.println("[Wi-Fi STA] SSID:    " + WiFi.SSID());
+  Serial.println("[Wi-Fi STA] IP:      " + WiFi.localIP().toString());
+  Serial.println("[Wi-Fi STA] Maska:   " + WiFi.subnetMask().toString());
+  Serial.println("[Wi-Fi STA] Brama:   " + WiFi.gatewayIP().toString());
+  Serial.println("[Wi-Fi STA] DNS:     " + WiFi.dnsIP().toString());
+  Serial.println("[Wi-Fi STA] Sygnal:  " + String(WiFi.RSSI()) + " dBm");
+  Serial.println("[Wi-Fi STA] MAC:     " + WiFi.macAddress());
+  Serial.println("[Wi-Fi STA] Pilot:   http://" + WiFi.localIP().toString());
+  Serial.println("[Wi-Fi STA] mDNS:    http://ir-pilot.local");
+  Serial.println("----------------------------------------");
+}
+
 void setupWiFiAP() {
   IPAddress localIp = parseIpOrDefault(cfg.apIp, IPAddress(${apIpList}));
   IPAddress gateway = parseIpOrDefault(cfg.apGateway, IPAddress(${apGwList}));
   IPAddress subnet = parseIpOrDefault(cfg.apSubnet, IPAddress(${apSubList}));
 
-  if (cfg.wifiMode == "AP_STA" && cfg.staSsid.length() > 0) {
+  bool useSta = (cfg.wifiMode == "AP_STA" && cfg.staSsid.length() > 0);
+  if (useSta) {
     WiFi.mode(WIFI_AP_STA);
-    WiFi.begin(cfg.staSsid.c_str(), cfg.staPass.c_str());
   } else {
     WiFi.mode(WIFI_AP);
   }
 
   WiFi.softAPConfig(localIp, gateway, subnet);
   const char* passPtr = (cfg.apPass.length() >= 8) ? cfg.apPass.c_str() : nullptr;
-  WiFi.softAP(cfg.apSsid.c_str(), passPtr, cfg.apChannel, cfg.apHidden, cfg.apMaxClients);
+  bool apOk = WiFi.softAP(cfg.apSsid.c_str(), passPtr, cfg.apChannel, cfg.apHidden, cfg.apMaxClients);
+
+  Serial.println("----------------------------------------");
+  Serial.println("[Wi-Fi] Tryb:        " + cfg.wifiMode);
+  Serial.println(String("[Wi-Fi AP] Start:    ") + (apOk ? "OK" : "BLAD"));
+  Serial.println("[Wi-Fi AP] SSID:     " + cfg.apSsid + (cfg.apHidden ? " (ukryta)" : ""));
+  Serial.println(String("[Wi-Fi AP] Haslo:    ") + (passPtr ? "WPA2 (min. 8 znakow)" : "Brak (siec otwarta)"));
+  Serial.println("[Wi-Fi AP] Kanal:    " + String(cfg.apChannel));
+  Serial.println("[Wi-Fi AP] IP:       " + WiFi.softAPIP().toString());
+  Serial.println("[Wi-Fi AP] Brama:    " + gateway.toString());
+  Serial.println("[Wi-Fi AP] Maska:    " + subnet.toString());
+  Serial.println("[Wi-Fi AP] MAC:      " + WiFi.softAPmacAddress());
+  Serial.println(String("[Wi-Fi AP] Portal:   ") + (cfg.captivePortal ? "WL" : "WYL"));
+  Serial.println("----------------------------------------");
 
   if (cfg.captivePortal) {
     dnsServer.start(53, "*", localIp);
+  }
+
+  if (cfg.wifiMode == "AP_STA") {
+    if (cfg.staSsid.length() == 0) {
+      Serial.println("[Wi-Fi STA] Brak ustawionego SSID domowego Wi-Fi.");
+      return;
+    }
+
+    Serial.print("[Wi-Fi STA] Laczenie z siecia \\"" + cfg.staSsid + "\\"");
+    WiFi.begin(cfg.staSsid.c_str(), cfg.staPass.c_str());
+
+    const uint8_t maxAttempts = 30; // ok. 15 s
+    uint8_t attempt = 0;
+    while (WiFi.status() != WL_CONNECTED && attempt < maxAttempts) {
+      delay(500);
+      yield();
+      Serial.print(".");
+      attempt++;
+    }
+    Serial.println();
+
+    if (WiFi.status() == WL_CONNECTED) {
+      lastStaConnected = true;
+      printStaDetails();
+    } else {
+      lastStaConnected = false;
+      Serial.println("[Wi-Fi STA] Nie udalo sie polaczyc: " + wifiStatusToText(WiFi.status()));
+      Serial.println("[Wi-Fi STA] Tryb AP nadal dziala pod: http://" + WiFi.softAPIP().toString());
+      Serial.println("[Wi-Fi STA] Modul bedzie probowal polaczyc sie w tle...");
+    }
   }
 }
 
@@ -223,11 +310,16 @@ void handleOptions() {
 
 void handleInfo() {
   sendCorsHeaders();
+  bool staConnected = (WiFi.status() == WL_CONNECTED);
   JsonDocument doc;
   doc["chipId"] = String(ESP.getChipId(), HEX);
   doc["mode"] = cfg.wifiMode;
   doc["apSsid"] = cfg.apSsid;
   doc["ip"] = WiFi.softAPIP().toString();
+  doc["staConnected"] = staConnected;
+  doc["staIp"] = staConnected ? WiFi.localIP().toString() : "";
+  doc["staRssi"] = staConnected ? WiFi.RSSI() : 0;
+  doc["mdns"] = "ir-pilot.local";
   doc["txPin"] = cfg.txPin;
   doc["rxPin"] = cfg.rxPin;
   doc["uptimeSec"] = millis() / 1000;
@@ -255,35 +347,44 @@ void handleSendIR() {
   String codeStr = doc["code"] | "0x0";
   uint16_t bits = doc["bits"] | 32;
   uint16_t repeat = doc["repeat"] | 1;
+  uint16_t khz = doc["khz"] | IR_KHZ;
   uint64_t codeVal = strtoull(codeStr.c_str(), nullptr, 16);
 
-  if (proto == "RAW" && doc["raw"].is<JsonArray>()) {
+  bool sent = false;
+  decode_type_t protoType = strToDecodeType(proto.c_str());
+
+  // Uniwersalne nadawanie każdego rozpoznanego protokołu <= 64 bit (NEC, SONY, JVC, DENON, PIONEER, SHARP, RC5/6, LG, SAMSUNG itd.)
+  if (proto != "RAW" && protoType != UNKNOWN && !hasACState(protoType) && bits <= 64) {
+    if (protoType == PIONEER && bits <= 32 && codeVal <= 0xFFFFFFFFULL) {
+      // Skrócony 32-bitowy kod Pioneer -> podwójna ramka 64-bit
+      codeVal = (codeVal << 32) | codeVal;
+      bits = 64;
+    }
+    sent = irsend->send(protoType, codeVal, bits, repeat);
+  }
+
+  // Fallback: RAW, nieznane protokoły lub długie ramki klimatyzacji (>64 bit)
+  if (!sent && doc["raw"].is<JsonArray>()) {
     JsonArray arr = doc["raw"].as<JsonArray>();
     uint16_t len = arr.size();
-    if (len > 0 && len <= 512) {
+    if (len > 0 && len <= 1024) {
       uint16_t* rawBuf = new uint16_t[len];
       for (uint16_t i = 0; i < len; i++) {
         rawBuf[i] = arr[i].as<uint16_t>();
       }
-      irsend->sendRaw(rawBuf, len, IR_KHZ);
+      irsend->sendRaw(rawBuf, len, khz);
       delete[] rawBuf;
+      sent = true;
     }
-  } else if (proto == "SAMSUNG") {
-    irsend->sendSAMSUNG(codeVal, bits, repeat);
-  } else if (proto == "SONY") {
-    irsend->sendSony(codeVal, bits, repeat);
-  } else if (proto == "RC5") {
-    irsend->sendRC5(codeVal, bits, repeat);
-  } else if (proto == "RC6") {
-    irsend->sendRC6(codeVal, bits, repeat);
-  } else if (proto == "LG") {
-    irsend->sendLG(codeVal, bits, repeat);
-  } else if (proto == "PANASONIC") {
-    irsend->sendPanasonic64(codeVal, bits, repeat);
-  } else {
-    irsend->sendNEC(codeVal, bits, repeat);
   }
 
+  if (!sent) {
+    Serial.println("[IR TX] Nieobslugiwany sygnal (brak RAW lub nieznany protokol): " + proto + " " + codeStr);
+    server.send(400, "application/json", "{\\"ok\\":false,\\"error\\":\\"Nieobslugiwany protokol lub brak danych RAW\\"}");
+    return;
+  }
+
+  Serial.println("[IR TX] Wyslano: " + proto + " " + codeStr + " (" + String(bits) + "b)");
   blinkStatus(1);
   server.send(200, "application/json", "{\\"ok\\":true}");
 }
@@ -349,30 +450,36 @@ void handleApConfig() {
   if (doc["irRxPin"].is<uint8_t>()) cfg.rxPin = doc["irRxPin"].as<uint8_t>();
 
   saveConfigToFS();
+  Serial.println("[CONFIG] Zapisano nowa konfiguracje Wi-Fi/AP. Restart ESP8266...");
   server.send(200, "application/json", "{\\"saved\\":true,\\"rebooting\\":true}");
   delay(400);
   ESP.restart();
 }
 
 String mapProtocolName(decode_type_t t) {
-  switch (t) {
-    case NEC: return "NEC";
-    case SAMSUNG: return "SAMSUNG";
-    case SONY: return "SONY";
-    case RC5: return "RC5";
-    case RC6: return "RC6";
-    case LG: return "LG";
-    case PANASONIC: return "PANASONIC";
-    default: return "RAW";
-  }
+  if (t == UNKNOWN) return "RAW";
+  return typeToString(t);
 }
 
 void setup() {
   Serial.begin(115200);
+  delay(200);
+  Serial.println();
+  Serial.println("========================================");
+  Serial.println("  IR Studio — ESP8266 Pilot IR");
+  Serial.println("========================================");
+  Serial.println("[SYS] Chip ID:       0x" + String(ESP.getChipId(), HEX));
+  Serial.println("[SYS] Flash size:    " + String(ESP.getFlashChipRealSize() / 1024) + " KB");
+  Serial.println("[SYS] Free Heap:     " + String(ESP.getFreeHeap()) + " B");
+  Serial.println("[SYS] Reset reason:  " + ESP.getResetReason());
+
   pinMode(STATUS_LED_PIN, OUTPUT);
   digitalWrite(STATUS_LED_PIN, HIGH);
 
   loadConfigFromFS();
+  Serial.println("[IR]  TX GPIO:       " + String(cfg.txPin));
+  Serial.println("[IR]  RX GPIO:       " + String(cfg.rxPin));
+  Serial.println("[IR]  Nosna:         " + String(IR_KHZ) + " kHz");
 
   irsend = new IRsend(cfg.txPin);
   irsend->begin();
@@ -407,6 +514,15 @@ void setup() {
   });
 
   server.begin();
+  if (MDNS.begin("ir-pilot")) {
+    MDNS.addService("http", "tcp", 80);
+    Serial.println("[mDNS] Adres: http://ir-pilot.local");
+  } else {
+    Serial.println("[mDNS] Blad startu mDNS");
+  }
+  Serial.println("[HTTP] Serwer uruchomiony na porcie 80");
+  Serial.println("[HTTP] Endpointy: /api/info, /api/send, /api/learn, /api/ap-config");
+  Serial.println("========================================");
   blinkStatus(2);
 }
 
@@ -414,9 +530,28 @@ void loop() {
   if (cfg.captivePortal) {
     dnsServer.processNextRequest();
   }
+  MDNS.update();
   server.handleClient();
 
+  // Wykrycie pozniejszego polaczenia lub rozlaczenia z routerem (STA)
+  if (cfg.wifiMode == "AP_STA") {
+    bool nowConnected = (WiFi.status() == WL_CONNECTED);
+    if (nowConnected && !lastStaConnected) {
+      lastStaConnected = true;
+      Serial.println();
+      Serial.println("[Wi-Fi STA] Polaczono z routerem!");
+      printStaDetails();
+    } else if (!nowConnected && lastStaConnected) {
+      lastStaConnected = false;
+      Serial.println("[Wi-Fi STA] Utracono polaczenie: " + wifiStatusToText(WiFi.status()));
+    }
+  }
+
   if (learnModeActive && irrecv->decode(&results)) {
+    if (results.repeat) {
+      irrecv->resume();
+      return;
+    }
     capturedProtocol = mapProtocolName(results.decode_type);
     capturedCode = "0x" + uint64ToString(results.value, 16);
     capturedBits = results.bits;
@@ -429,6 +564,15 @@ void loop() {
     }
     capturedRawJson += "]";
 
+    String extra = "";
+    if (results.decode_type == PIONEER && results.bits == 64) {
+      uint32_t hi = (uint32_t)(results.value >> 32);
+      uint32_t lo = (uint32_t)(results.value & 0xFFFFFFFFULL);
+      if (hi == lo) {
+        extra = " | NEC32: 0x" + uint64ToString(hi, 16);
+      }
+    }
+    Serial.println("[IR RX] Przechwycono: " + capturedProtocol + " " + capturedCode + " (" + String(capturedBits) + "b)" + extra);
     hasCapturedFrame = true;
     learnModeActive = false;
     blinkStatus(2);
@@ -559,7 +703,7 @@ var SEED=${payload};
 var KEY_DEV='ir_offline_devices_v1';
 var KEY_ACT='ir_offline_active_v1';
 var KEY_IP='ir_offline_ip_v1';
-var PROTOS=['NEC','SAMSUNG','SONY','RC5','RC6','LG','PANASONIC','RAW'];
+var PROTOS=['NEC','SAMSUNG','SONY','RC5','RC6','LG','PANASONIC','PIONEER','RAW'];
 
 function clone(x){return JSON.parse(JSON.stringify(x));}
 function loadDevices(){
@@ -622,11 +766,13 @@ function stopLearnPolling(){
   if(learnTimer){clearInterval(learnTimer);learnTimer=null;}
   learnListening=false;
 }
-async function startLearnLoop(){
+async function startLearnLoop(preserveNotice){
   stopLearnPolling();
   var url=baseUrl();
   learnListening=true;
-  learnNotice='Nasłuch ESP8266... skieruj oryginalny pilot w odbiornik.';
+  if(!preserveNotice){
+    learnNotice='Nasłuch ESP8266... skieruj oryginalny pilot w odbiornik.';
+  }
   renderLearnHeaderAndStrip();
   try{
     var start=await fetch(url+'/api/learn/start',{method:'POST'});
@@ -636,22 +782,25 @@ async function startLearnLoop(){
       renderLearnHeaderAndStrip();
       return;
     }
+    var inFlight=false;
     learnTimer=setInterval(async function(){
       if(!learnMode){stopLearnPolling();return;}
+      if(inFlight)return;
+      inFlight=true;
       try{
         var r=await fetch(url+'/api/learn');
         if(!r.ok)return;
         var d=await r.json();
         if(d&&d.captured){
           stopLearnPolling();
-          capturedSig={protocol:d.protocol||'NEC',code:d.code||'0x0',bits:d.bits||32,raw:d.protocol==='RAW'?d.raw:undefined};
+          capturedSig={protocol:d.protocol||'RAW',code:d.code||'0x0',bits:d.bits||32,raw:(d.protocol==='RAW'||(d.bits||0)>64)?d.raw:undefined};
           learnNotice='Kod odebrany — kliknij przycisk na pilocie, aby go nadpisać.';
           logEl.textContent='Odebrano: '+capturedSig.protocol+' '+capturedSig.code;
           renderLearnHeaderAndStrip();
           renderGridOnly();
         }
-      }catch(err){}
-    },750);
+      }catch(err){}finally{inFlight=false;}
+    },800);
   }catch(e){
     learnListening=false;
     learnNotice='Brak połączenia z '+url+' — kliknij Nasłuchuj po połączeniu z ESP.';
@@ -674,7 +823,7 @@ async function learnFromEsp(onDone){
         var d=await r.json();
         if(d&&d.captured){
           clearInterval(timer);
-          onDone({protocol:d.protocol||'NEC',code:d.code||'0x0',bits:d.bits||32,raw:d.protocol==='RAW'?d.raw:undefined});
+          onDone({protocol:d.protocol||'RAW',code:d.code||'0x0',bits:d.bits||32,raw:(d.protocol==='RAW'||(d.bits||0)>64)?d.raw:undefined});
           logEl.textContent='Przechwycono: '+(d.protocol||'NEC')+' '+(d.code||'0x0');
         }
       }catch(err){}
@@ -724,7 +873,9 @@ function createTemplateButtons(tpl,prefix){
 
 function mkProtoSelect(val,onChange){
   var s=document.createElement('select');
-  PROTOS.forEach(function(p){var o=document.createElement('option');o.value=p;o.textContent=p;if(p===val)o.selected=true;s.appendChild(o);});
+  var list=PROTOS.slice();
+  if(val&&list.indexOf(val)<0)list.unshift(val);
+  list.forEach(function(p){var o=document.createElement('option');o.value=p;o.textContent=p;if(p===val)o.selected=true;s.appendChild(o);});
   s.onchange=function(){onChange(s.value);};
   return s;
 }
@@ -922,6 +1073,14 @@ function renderLearnHeaderAndStrip(){
     }
     learnStripEl.style.display='flex';
     learnStripEl.innerHTML='';
+    if(capturedSig){
+      var capBar=document.createElement('div');
+      capBar.style.cssText='display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 10px;border-radius:10px;background:#022c22;border:1px solid #047857;font-size:12px';
+      var capL=document.createElement('span');capL.style.color='#6ee7b7';capL.textContent='Odebrany kod:';
+      var capR=document.createElement('strong');capR.style.cssText='font-family:monospace;color:#fff';
+      capR.textContent=capturedSig.protocol+' · '+capturedSig.code+' ('+(capturedSig.bits||32)+'b)';
+      capBar.appendChild(capL);capBar.appendChild(capR);learnStripEl.appendChild(capBar);
+    }
     var top=document.createElement('div');top.className='bar';
     var info=document.createElement('div');info.style.cssText='min-width:0;flex:1;line-height:1.35';
     if(hoveredInfo){
@@ -936,7 +1095,7 @@ function renderLearnHeaderAndStrip(){
     listenB.type='button';
     listenB.textContent=learnListening?'Nasłuchuję...':'Nasłuchuj';
     listenB.style.cssText='min-height:30px;padding:4px 9px;font-size:11px;background:#27272a;color:#e4e4e7;border-color:#3f3f46;white-space:nowrap;flex-shrink:0';
-    listenB.onclick=function(){startLearnLoop();};
+    listenB.onclick=function(){startLearnLoop(false);};
     top.appendChild(info);top.appendChild(listenB);learnStripEl.appendChild(top);
   }else{
     devTitleEl.textContent=d.name;
@@ -968,14 +1127,15 @@ function assignCapturedToButton(btn,part){
   }
   saveState();
   var key=btn.role==='dual'?(btn.id+'::'+part):btn.id;
+  var pTxt=btn.role==='dual'?' ('+(part==='secondary'?(btn.secondaryLabel||'-'):(btn.primaryLabel||'+'))+')':'';
+  hoveredInfo={label:btn.label+pTxt,signal:sigCopy};
   lastAssignedKey=key;
   setTimeout(function(){lastAssignedKey=null;renderGridOnly();},900);
-  var pTxt=btn.role==='dual'?' ('+(part==='secondary'?(btn.secondaryLabel||'-'):(btn.primaryLabel||'+'))+')':'';
-  learnNotice='Nadpisano: '+btn.label+pTxt+' → '+sigCopy.code;
+  learnNotice='Nadpisano: '+btn.label+pTxt+' → '+sigCopy.protocol+' '+sigCopy.code;
   logEl.textContent=learnNotice;
   capturedSig=null;
   renderGridOnly();
-  startLearnLoop();
+  startLearnLoop(true);
 }
 
 function setHoverInfo(key,label,signal){

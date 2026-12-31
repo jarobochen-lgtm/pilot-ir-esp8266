@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowLeftRight,
@@ -36,7 +36,14 @@ import {
   RemoteButton,
 } from '../types/ir';
 
-const PROTOCOLS: IRProtocol[] = ['NEC', 'SAMSUNG', 'SONY', 'RC5', 'RC6', 'LG', 'PANASONIC', 'RAW'];
+const PROTOCOLS: IRProtocol[] = ['NEC', 'SAMSUNG', 'SONY', 'RC5', 'RC6', 'LG', 'PANASONIC', 'PIONEER', 'JVC', 'SHARP', 'DENON', 'RAW'];
+
+function getProtocolOptions(current?: string): IRProtocol[] {
+  if (current && !PROTOCOLS.includes(current)) {
+    return [current, ...PROTOCOLS];
+  }
+  return PROTOCOLS;
+}
 
 interface RemoteButtonGridProps {
   buttons: RemoteButton[];
@@ -175,6 +182,44 @@ export function RemoteButtonGrid({
   const [showIrCodes, setShowIrCodes] = useState(false);
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
 
+  const holdDelayRef = useRef<number | null>(null);
+  const holdIntervalRef = useRef<number | null>(null);
+  const didHoldRef = useRef(false);
+  const onPressRef = useRef(onPressButton);
+  onPressRef.current = onPressButton;
+
+  const clearHoldTimers = () => {
+    if (holdDelayRef.current !== null) {
+      window.clearTimeout(holdDelayRef.current);
+      holdDelayRef.current = null;
+    }
+    if (holdIntervalRef.current !== null) {
+      window.clearInterval(holdIntervalRef.current);
+      holdIntervalRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    clearHoldTimers();
+    didHoldRef.current = false;
+    return () => {
+      clearHoldTimers();
+    };
+  }, [editMode, learnMode]);
+
+  const startHoldRepeat = (targetButton: RemoteButton) => {
+    clearHoldTimers();
+    didHoldRef.current = false;
+    if (editMode || learnMode || targetButton.role === 'spacer') return;
+    holdDelayRef.current = window.setTimeout(() => {
+      didHoldRef.current = true;
+      onPressRef.current(targetButton);
+      holdIntervalRef.current = window.setInterval(() => {
+        onPressRef.current(targetButton);
+      }, 240);
+    }, 420);
+  };
+
   const selectedIndex = buttons.findIndex((b) => b.id === selectedButtonId);
   const selectedButton = selectedIndex >= 0 ? buttons[selectedIndex] : buttons[0] ?? null;
 
@@ -290,12 +335,28 @@ export function RemoteButtonGrid({
                     setHoveredKey(`${btn.id}::primary`);
                     onHoverSignal?.({ label: `${btn.label} ${pLabel}`.trim(), signal: btn.signal });
                   }}
+                  onPointerDown={(e) => {
+                    if (e.button !== 0 && e.pointerType === 'mouse') return;
+                    startHoldRepeat({
+                      ...btn,
+                      label: `${btn.label} ${pLabel}`.trim(),
+                      role: btn.id === 'ac-temp-dual' ? 'temp_down' : btn.role,
+                    });
+                  }}
+                  onPointerUp={clearHoldTimers}
+                  onPointerLeave={clearHoldTimers}
+                  onPointerCancel={clearHoldTimers}
                   onBlur={() => {
+                    clearHoldTimers();
                     if (!learnMode) return;
                     setHoveredKey(null);
                     onHoverSignal?.(null);
                   }}
                   onClick={() => {
+                    if (didHoldRef.current) {
+                      didHoldRef.current = false;
+                      return;
+                    }
                     if (learnMode) {
                       onLearnClick?.(btn, 'primary');
                       return;
@@ -366,12 +427,29 @@ export function RemoteButtonGrid({
                       signal: btn.secondarySignal!,
                     });
                   }}
+                  onPointerDown={(e) => {
+                    if (e.button !== 0 && e.pointerType === 'mouse') return;
+                    startHoldRepeat({
+                      ...btn,
+                      label: `${btn.label} ${sLabel}`.trim(),
+                      role: btn.id === 'ac-temp-dual' ? 'temp_up' : btn.role,
+                      signal: btn.secondarySignal!,
+                    });
+                  }}
+                  onPointerUp={clearHoldTimers}
+                  onPointerLeave={clearHoldTimers}
+                  onPointerCancel={clearHoldTimers}
                   onBlur={() => {
+                    clearHoldTimers();
                     if (!learnMode) return;
                     setHoveredKey(null);
                     onHoverSignal?.(null);
                   }}
                   onClick={() => {
+                    if (didHoldRef.current) {
+                      didHoldRef.current = false;
+                      return;
+                    }
                     if (learnMode) {
                       onLearnClick?.(btn, 'secondary');
                       return;
@@ -450,7 +528,15 @@ export function RemoteButtonGrid({
                 setHoveredKey(btn.id);
                 onHoverSignal?.({ label: btn.label, signal: btn.signal });
               }}
+              onPointerDown={(e) => {
+                if (e.button !== 0 && e.pointerType === 'mouse') return;
+                startHoldRepeat(btn);
+              }}
+              onPointerUp={clearHoldTimers}
+              onPointerLeave={clearHoldTimers}
+              onPointerCancel={clearHoldTimers}
               onBlur={() => {
+                clearHoldTimers();
                 if (!learnMode) return;
                 setHoveredKey(null);
                 onHoverSignal?.(null);
@@ -485,6 +571,10 @@ export function RemoteButtonGrid({
                 setOverIndex(null);
               }}
               onClick={() => {
+                if (didHoldRef.current) {
+                  didHoldRef.current = false;
+                  return;
+                }
                 if (learnMode && !editMode) {
                   if (!isSpacer) onLearnClick?.(btn, 'primary');
                   return;
@@ -833,7 +923,7 @@ export function RemoteButtonGrid({
                       }
                       className="min-h-[36px] px-2 text-[11px] font-mono bg-zinc-900 border border-zinc-700 rounded-lg text-white focus:outline-none focus:border-orange-500"
                     >
-                      {PROTOCOLS.map((p) => (
+                      {getProtocolOptions(selectedButton.signal.protocol).map((p) => (
                         <option key={p} value={p}>
                           {p}
                         </option>
@@ -891,7 +981,9 @@ export function RemoteButtonGrid({
                         }
                         className="min-h-[36px] px-2 text-[11px] font-mono bg-zinc-900 border border-zinc-700 rounded-lg text-white focus:outline-none focus:border-orange-500"
                       >
-                        {PROTOCOLS.map((p) => (
+                        {getProtocolOptions(
+                          selectedButton.secondarySignal?.protocol ?? selectedButton.signal.protocol
+                        ).map((p) => (
                           <option key={p} value={p}>
                             {p}
                           </option>
