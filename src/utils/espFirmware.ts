@@ -468,17 +468,23 @@ export function exportStandaloneHtml(devices: RemoteDevice[], config: APConfig):
   .remote{background:#18181b;border-radius:26px;padding:14px;color:#fff}
   .remote-head{display:flex;justify-content:space-between;align-items:center;gap:8px;padding-bottom:10px;margin-bottom:12px;border-bottom:1px solid #27272a}
   .grid{display:grid;grid-template-columns:repeat(12,1fr);gap:8px}
-  .rbtn{min-height:54px;border:0;border-radius:14px;background:#27272a;color:#f4f4f5;font-weight:600;font-size:12px;display:flex;align-items:center;justify-content:center;text-align:center;padding:6px 8px;line-height:1.2;word-break:break-word}
+  .rbtn{min-height:54px;border:0;border-radius:14px;background:#27272a;color:#f4f4f5;font-weight:600;font-size:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:6px 8px;line-height:1.2;word-break:break-word;gap:2px}
   .rbtn.pwr{background:#ea580c;color:#fff}
   .rbtn.spc{background:rgba(9,9,11,0.55);border:1px dashed #52525b;color:#a1a1aa}
   .rbtn.sel{box-shadow:0 0 0 2px #fb923c,0 0 0 4px #18181b}
   .rbtn.swap-target{outline:1px dashed #71717a}
+  .rbtn.learn-ready,.dual button.learn-ready{box-shadow:0 0 0 1px rgba(16,185,129,0.55)}
+  .rbtn.learn-saved,.dual button.learn-saved{box-shadow:0 0 0 2px #34d399;background:#064e3b;color:#ecfdf5}
+  .rbtn .code-pill,.dual button .code-pill{font-family:monospace;font-size:9px;color:#fb923c;background:rgba(9,9,11,0.85);padding:1px 5px;border-radius:6px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .w-quarter{grid-column:span 3}.w-third{grid-column:span 4}.w-half{grid-column:span 6}.w-two_thirds{grid-column:span 8}.w-full{grid-column:span 12}
   .h-compact{min-height:44px}.h-normal{min-height:56px}.h-tall{min-height:70px}.h-double{min-height:122px;grid-row:span 2;height:100%}
   .dual{display:flex;gap:4px;padding:4px;background:#27272a;border-radius:14px;align-items:stretch}
   .dual.v{flex-direction:column}.dual.h{flex-direction:row}
-  .dual button{flex:1;min-height:38px;min-width:34px;background:#18181b;color:#fff;border:1px solid #3f3f46;border-radius:10px;padding:4px}
+  .dual button{flex:1;min-height:38px;min-width:34px;background:#18181b;color:#fff;border:1px solid #3f3f46;border-radius:10px;padding:4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
   .dual span{font-size:10px;color:#a1a1aa;display:flex;align-items:center;justify-content:center;padding:2px 4px;text-align:center}
+  .learn-strip{margin-bottom:12px;background:#09090b;border:1px solid #27272a;border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:8px;font-size:12px}
+  .learn-chips{display:flex;flex-wrap:wrap;gap:4px;padding-top:6px;border-top:1px solid #27272a;align-items:center}
+  .learn-chip{min-height:26px;padding:3px 7px;border-radius:8px;background:#27272a;color:#e4e4e7;border:1px solid #3f3f46;font-size:10px}
   .editor{margin-top:12px;background:#09090b;border:1px solid #27272a;border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:10px}
   .editor label{display:block;font-size:11px;color:#a1a1aa;margin-bottom:4px}
   .editor input,.editor select{background:#18181b;border-color:#3f3f46;color:#fff;min-height:38px;font-size:12px}
@@ -529,12 +535,16 @@ export function exportStandaloneHtml(devices: RemoteDevice[], config: APConfig):
 
   <div class="remote">
     <div class="remote-head">
-      <div style="min-width:0">
+      <div style="min-width:0;flex:1">
         <div id="devTitle" style="font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div>
-        <div id="devSub" style="font-size:11px;color:#a1a1aa"></div>
+        <div id="devSub" style="font-size:11px;color:#a1a1aa;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div>
       </div>
-      <button id="editBtn" type="button" class="btn-muted" style="background:#27272a;color:#f4f4f5;border-color:#3f3f46;min-height:36px;white-space:nowrap">Edytuj układ</button>
+      <div class="row" style="gap:6px;flex-shrink:0">
+        <button id="learnBtn" type="button" class="btn-muted" style="background:#27272a;color:#f4f4f5;border-color:#3f3f46;min-height:36px;white-space:nowrap">Uczenie IR</button>
+        <button id="editBtn" type="button" class="btn-muted" style="background:#27272a;color:#f4f4f5;border-color:#3f3f46;min-height:36px;white-space:nowrap">Edytuj</button>
+      </div>
     </div>
+    <div id="learnStrip" class="learn-strip hidden" style="display:none"></div>
     <div id="btns" class="grid"></div>
     <div id="editor" class="editor hidden" style="display:none"></div>
   </div>
@@ -564,11 +574,23 @@ var devSel=document.getElementById('dev');
 var ipInput=document.getElementById('ip');
 var btnsEl=document.getElementById('btns');
 var editorEl=document.getElementById('editor');
+var learnStripEl=document.getElementById('learnStrip');
+var devTitleEl=document.getElementById('devTitle');
+var devSubEl=document.getElementById('devSub');
 var logEl=document.getElementById('log');
+var learnBtn=document.getElementById('learnBtn');
 var editBtn=document.getElementById('editBtn');
 var delDevBtn=document.getElementById('delDevBtn');
 var newDevForm=document.getElementById('newDevForm');
 var editMode=false;
+var learnMode=false;
+var learnListening=false;
+var learnTimer=null;
+var capturedSig=null;
+var hoveredInfo=null;
+var hoveredKey=null;
+var learnNotice='';
+var lastAssignedKey=null;
 var selectedBtnId='';
 var swapSourceId=null;
 
@@ -594,6 +616,46 @@ async function fire(lbl,sig){
     logEl.textContent=r.ok?'Wysłano: '+lbl+' ('+sig.code+')':'Błąd HTTP '+r.status;
   }catch(e){
     logEl.textContent='Brak połączenia z '+url+' ('+lbl+': '+sig.code+')';
+  }
+}
+function stopLearnPolling(){
+  if(learnTimer){clearInterval(learnTimer);learnTimer=null;}
+  learnListening=false;
+}
+async function startLearnLoop(){
+  stopLearnPolling();
+  var url=baseUrl();
+  learnListening=true;
+  learnNotice='Nasłuch ESP8266... skieruj oryginalny pilot w odbiornik.';
+  renderLearnHeaderAndStrip();
+  try{
+    var start=await fetch(url+'/api/learn/start',{method:'POST'});
+    if(!start.ok){
+      learnListening=false;
+      learnNotice='Błąd /api/learn/start ('+start.status+'). Sprawdź IP ESP.';
+      renderLearnHeaderAndStrip();
+      return;
+    }
+    learnTimer=setInterval(async function(){
+      if(!learnMode){stopLearnPolling();return;}
+      try{
+        var r=await fetch(url+'/api/learn');
+        if(!r.ok)return;
+        var d=await r.json();
+        if(d&&d.captured){
+          stopLearnPolling();
+          capturedSig={protocol:d.protocol||'NEC',code:d.code||'0x0',bits:d.bits||32,raw:d.protocol==='RAW'?d.raw:undefined};
+          learnNotice='Kod odebrany — kliknij przycisk na pilocie, aby go nadpisać.';
+          logEl.textContent='Odebrano: '+capturedSig.protocol+' '+capturedSig.code;
+          renderLearnHeaderAndStrip();
+          renderGridOnly();
+        }
+      }catch(err){}
+    },750);
+  }catch(e){
+    learnListening=false;
+    learnNotice='Brak połączenia z '+url+' — kliknij Nasłuchuj po połączeniu z ESP.';
+    renderLearnHeaderAndStrip();
   }
 }
 async function learnFromEsp(onDone){
@@ -836,10 +898,99 @@ function renderEditor(){
   editorEl.appendChild(actions);
 }
 
+function renderLearnHeaderAndStrip(){
+  var d=getActiveDevice();
+  if(learnMode){
+    if(capturedSig){
+      devTitleEl.textContent=d.name+' · Odebrano kod';
+      devTitleEl.style.color='#34d399';
+      devTitleEl.style.fontSize='12px';
+      devSubEl.textContent=capturedSig.protocol+' · '+capturedSig.code+' ('+(capturedSig.bits||32)+'b)';
+      devSubEl.style.color='#ffffff';
+      devSubEl.style.fontFamily='monospace';
+      devSubEl.style.fontSize='13px';
+      devSubEl.style.fontWeight='700';
+    }else{
+      devTitleEl.textContent=d.name+' · Uczenie IR';
+      devTitleEl.style.color='#fb923c';
+      devTitleEl.style.fontSize='12px';
+      devSubEl.textContent=learnListening?'Nasłuch ESP8266... naciśnij pilot':'Gotowy do nasłuchu';
+      devSubEl.style.color='#d4d4d8';
+      devSubEl.style.fontFamily='inherit';
+      devSubEl.style.fontSize='11px';
+      devSubEl.style.fontWeight='500';
+    }
+    learnStripEl.style.display='flex';
+    learnStripEl.innerHTML='';
+    var top=document.createElement('div');top.className='bar';
+    var info=document.createElement('div');info.style.cssText='min-width:0;flex:1;line-height:1.35';
+    if(hoveredInfo){
+      info.innerHTML='<span style="color:#a1a1aa">Kod przycisku </span><strong style="color:#fff"></strong><span style="color:#a1a1aa">: </span><span style="font-family:monospace;color:#fb923c"></span>';
+      info.querySelector('strong').textContent=hoveredInfo.label;
+      info.querySelectorAll('span')[2].textContent=hoveredInfo.signal.protocol+' · '+hoveredInfo.signal.code+' ('+(hoveredInfo.signal.bits||32)+'b)';
+    }else{
+      info.style.color='#d4d4d8';
+      info.textContent=learnNotice||(capturedSig?'Kliknij przycisk na pilocie, aby nadpisać jego kod.':'Najedź lub stuknij przycisk, aby podejrzeć kod.');
+    }
+    var listenB=document.createElement('button');
+    listenB.type='button';
+    listenB.textContent=learnListening?'Nasłuchuję...':'Nasłuchuj';
+    listenB.style.cssText='min-height:30px;padding:4px 9px;font-size:11px;background:#27272a;color:#e4e4e7;border-color:#3f3f46;white-space:nowrap;flex-shrink:0';
+    listenB.onclick=function(){startLearnLoop();};
+    top.appendChild(info);top.appendChild(listenB);learnStripEl.appendChild(top);
+  }else{
+    devTitleEl.textContent=d.name;
+    devTitleEl.style.color='#ffffff';
+    devTitleEl.style.fontSize='15px';
+    devSubEl.textContent=(d.brand||'')+(d.room?' · '+d.room:'');
+    devSubEl.style.color='#a1a1aa';
+    devSubEl.style.fontFamily='inherit';
+    devSubEl.style.fontSize='11px';
+    devSubEl.style.fontWeight='400';
+    learnStripEl.style.display='none';
+    learnStripEl.innerHTML='';
+  }
+}
+
+function assignCapturedToButton(btn,part){
+  if(!capturedSig){
+    hoveredInfo={label:btn.role==='dual'?(btn.label+' '+(part==='secondary'?(btn.secondaryLabel||'-'):(btn.primaryLabel||'+'))):btn.label,signal:(part==='secondary'&&btn.secondarySignal)?btn.secondarySignal:btn.signal};
+    learnNotice='Najpierw odbierz sygnał z ESP8266 (kliknij Nasłuchuj).';
+    renderLearnHeaderAndStrip();
+    return;
+  }
+  var sigCopy={protocol:capturedSig.protocol,code:capturedSig.code,bits:capturedSig.bits||32};
+  if(capturedSig.raw)sigCopy.raw=capturedSig.raw.slice();
+  if(btn.role==='dual'&&part==='secondary'){
+    btn.secondarySignal=sigCopy;
+  }else{
+    btn.signal=sigCopy;
+  }
+  saveState();
+  var key=btn.role==='dual'?(btn.id+'::'+part):btn.id;
+  lastAssignedKey=key;
+  setTimeout(function(){lastAssignedKey=null;renderGridOnly();},900);
+  var pTxt=btn.role==='dual'?' ('+(part==='secondary'?(btn.secondaryLabel||'-'):(btn.primaryLabel||'+'))+')':'';
+  learnNotice='Nadpisano: '+btn.label+pTxt+' → '+sigCopy.code;
+  logEl.textContent=learnNotice;
+  capturedSig=null;
+  renderGridOnly();
+  startLearnLoop();
+}
+
+function setHoverInfo(key,label,signal){
+  if(!learnMode)return;
+  hoveredKey=key;
+  hoveredInfo=key?{label:label,signal:signal}:null;
+  renderLearnHeaderAndStrip();
+  document.querySelectorAll('[data-code-key]').forEach(function(el){
+    el.style.display=(el.getAttribute('data-code-key')===hoveredKey)?'inline-block':'none';
+  });
+}
+
 function renderGridOnly(){
   var d=getActiveDevice();
-  document.getElementById('devTitle').textContent=d.name;
-  document.getElementById('devSub').textContent=(d.brand||'')+(d.room?' · '+d.room:'');
+  renderLearnHeaderAndStrip();
   btnsEl.innerHTML='';
   d.buttons.forEach(function(b,idx){
     var wCls='w-'+(b.width||'third');
@@ -854,11 +1005,33 @@ function renderGridOnly(){
     if(isDual&&!editMode){
       var box=document.createElement('div');
       box.className='dual '+(b.dualOrientation==='horizontal'?'h':'v')+' '+wCls+(b.height==='double'?' h-double':' '+(b.dualOrientation==='horizontal'?hCls:''));
-      var b1=document.createElement('button');b1.type='button';b1.textContent=b.primaryLabel||'+';
-      b1.onclick=function(){fire(b.label+' '+(b.primaryLabel||'+'),b.signal);};
+
+      function mkHalf(part,lbl,sig){
+        var k=b.id+'::'+part;
+        var hb=document.createElement('button');hb.type='button';
+        if(learnMode&&lastAssignedKey===k)hb.className='learn-saved';
+        else if(learnMode&&capturedSig)hb.className='learn-ready';
+        if(learnMode&&sig)hb.title=b.label+' '+lbl+': '+sig.protocol+' '+sig.code+' ('+(sig.bits||32)+'b)';
+        var sTxt=document.createElement('span');sTxt.style.cssText='font-size:13px;font-weight:700;color:#fff;padding:0';sTxt.textContent=lbl;
+        hb.appendChild(sTxt);
+        if(learnMode&&sig){
+          var cp=document.createElement('span');cp.className='code-pill';cp.setAttribute('data-code-key',k);
+          cp.textContent=sig.code;cp.style.display=(hoveredKey===k)?'inline-block':'none';
+          hb.appendChild(cp);
+          hb.onmouseenter=function(){setHoverInfo(k,b.label+' ('+lbl+')',sig);};
+          hb.onmouseleave=function(){setHoverInfo(null,'',null);};
+          hb.onfocus=function(){setHoverInfo(k,b.label+' ('+lbl+')',sig);};
+        }
+        hb.onclick=function(){
+          if(learnMode){assignCapturedToButton(b,part);return;}
+          fire(b.label+' '+lbl,sig);
+        };
+        return hb;
+      }
+
+      var b1=mkHalf('primary',b.primaryLabel||'+',b.signal);
       var mid=document.createElement('span');mid.textContent=b.label;
-      var b2=document.createElement('button');b2.type='button';b2.textContent=b.secondaryLabel||'-';
-      b2.onclick=function(){fire(b.label+' '+(b.secondaryLabel||'-'),b.secondarySignal);};
+      var b2=mkHalf('secondary',b.secondaryLabel||'-',b.secondarySignal);
       box.appendChild(b1);box.appendChild(mid);box.appendChild(b2);
       btnsEl.appendChild(box);
       return;
@@ -869,9 +1042,25 @@ function renderGridOnly(){
     else if(b.accent||b.role==='power')cls+=' pwr';
     if(editMode&&b.id===selectedBtnId)cls+=' sel';
     if(editMode&&swapSourceId&&swapSourceId!==b.id)cls+=' swap-target';
+    if(learnMode&&!editMode&&b.role!=='spacer'){
+      if(lastAssignedKey===b.id)cls+=' learn-saved';
+      else if(capturedSig)cls+=' learn-ready';
+      el.title=b.label+': '+b.signal.protocol+' '+b.signal.code+' ('+(b.signal.bits||32)+'b)';
+    }
     el.className=cls;
-    el.textContent=isDual?(b.label+' ('+(b.primaryLabel||'+')+'/'+(b.secondaryLabel||'-')+')'):b.label;
+    var txtSpan=document.createElement('span');
+    txtSpan.textContent=isDual?(b.label+' ('+(b.primaryLabel||'+')+'/'+(b.secondaryLabel||'-')+')'):b.label;
+    el.appendChild(txtSpan);
+    if(learnMode&&!editMode&&b.role!=='spacer'){
+      var pill=document.createElement('span');pill.className='code-pill';pill.setAttribute('data-code-key',b.id);
+      pill.textContent=b.signal.code;pill.style.display=(hoveredKey===b.id)?'inline-block':'none';
+      el.appendChild(pill);
+      el.onmouseenter=function(){setHoverInfo(b.id,b.label,b.signal);};
+      el.onmouseleave=function(){setHoverInfo(null,'',null);};
+      el.onfocus=function(){setHoverInfo(b.id,b.label,b.signal);};
+    }
     el.onclick=function(){
+      if(learnMode&&!editMode){assignCapturedToButton(b,'primary');return;}
       if(!editMode){fire(b.label,b.signal);return;}
       if(swapSourceId){
         if(swapSourceId!==b.id){
@@ -890,7 +1079,10 @@ function render(){
   renderDevicesSelect();
   renderGridOnly();
   renderEditor();
-  editBtn.textContent=editMode?'Gotowe':'Edytuj układ';
+  learnBtn.textContent=learnMode?'Zakończ':'Uczenie IR';
+  learnBtn.style.background=learnMode?'#059669':'#27272a';
+  learnBtn.style.color='#fff';
+  editBtn.textContent=editMode?'Gotowe':'Edytuj';
   editBtn.style.background=editMode?'#ea580c':'#27272a';
   editBtn.style.color='#fff';
 }
@@ -900,10 +1092,29 @@ devSel.onchange=function(){
   var d=getActiveDevice();
   selectedBtnId=d.buttons[0]?d.buttons[0].id:'';
   swapSourceId=null;
+  hoveredInfo=null;hoveredKey=null;
   saveState();
   render();
 };
+learnBtn.onclick=function(){
+  if(learnMode){
+    learnMode=false;
+    stopLearnPolling();
+    hoveredInfo=null;hoveredKey=null;
+    render();
+    return;
+  }
+  editMode=false;
+  swapSourceId=null;
+  learnMode=true;
+  learnNotice='';
+  render();
+  startLearnLoop();
+};
 editBtn.onclick=function(){
+  learnMode=false;
+  stopLearnPolling();
+  hoveredInfo=null;hoveredKey=null;
   editMode=!editMode;
   swapSourceId=null;
   if(editMode&&!selectedBtnId){var d=getActiveDevice();if(d.buttons[0])selectedBtnId=d.buttons[0].id;}

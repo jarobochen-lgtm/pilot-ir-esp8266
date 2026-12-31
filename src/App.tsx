@@ -44,6 +44,12 @@ function detectInitialAppMode(): AppExperienceMode {
     }
     const saved = window.localStorage.getItem(STORAGE_KEYS.appMode);
     if (saved === 'pilot' || saved === 'studio') return saved;
+    const win = window as unknown as {
+      Capacitor?: { isNativePlatform?: () => boolean };
+    };
+    if (win.Capacitor?.isNativePlatform?.()) {
+      return 'pilot';
+    }
   } catch {
     // ignore
   }
