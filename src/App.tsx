@@ -1,0 +1,319 @@
+import { useEffect, useState } from 'react';
+import {
+  DEFAULT_AP_CONFIG,
+  DEFAULT_CONNECTION_SETTINGS,
+  INITIAL_DEVICES,
+  PIONEER_CU_XR056_DEVICE,
+} from './data/presets';
+import {
+  APConfig,
+  ConnectionSettings,
+  EspDeviceInfo,
+  IRProtocol,
+  RemoteButton,
+  RemoteDevice,
+  TransmissionEntry,
+} from './types/ir';
+import { sendIrSignal } from './utils/espClient';
+import { AppTab, TopBar } from './components/TopBar';
+import { RemoteView } from './components/RemoteView';
+import { LearnView } from './components/LearnView';
+import { ApConfigView } from './components/ApConfigView';
+import { FirmwareView } from './components/FirmwareView';
+import { ConnectionModal } from './components/ConnectionModal';
+import { OfflineIndicator } from './components/OfflineIndicator';
+import { SimulatorView } from './components/SimulatorView';
+
+const STORAGE_KEYS = {
+  devices: 'ir_studio_devices_v1',
+  apConfig: 'ir_studio_ap_config_v1',
+  connection: 'ir_studio_connection_v1',
+  activeDeviceId: 'ir_studio_active_device_v1',
+};
+
+function loadFromStorage<T>(key: string, fallback: T): T {
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return fallback;
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+const PIONEER_SEED_KEY = 'ir_studio_pioneer_seeded_v1';
+
+function loadInitialDevices(): { devices: RemoteDevice[]; activeId: string } {
+  const storedDevices = loadFromStorage<RemoteDevice[]>(STORAGE_KEYS.devices, INITIAL_DEVICES);
+  const storedActiveId = loadFromStorage<string>(STORAGE_KEYS.activeDeviceId, INITIAL_DEVICES[0].id);
+  try {
+    if (!window.localStorage.getItem(PIONEER_SEED_KEY)) {
+      window.localStorage.setItem(PIONEER_SEED_KEY, '1');
+      const hasPioneer = storedDevices.some((d) => d.id === PIONEER_CU_XR056_DEVICE.id);
+      const merged = hasPioneer ? storedDevices : [PIONEER_CU_XR056_DEVICE, ...storedDevices];
+      return { devices: merged, activeId: PIONEER_CU_XR056_DEVICE.id };
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return { devices: storedDevices, activeId: storedActiveId };
+}
+
+export default function App() {
+  const [initialState] = useState(() => loadInitialDevices());
+  const [activeTab, setActiveTab] = useState<AppTab>('remote');
+  const [devices, setDevices] = useState<RemoteDevice[]>(initialState.devices);
+  const [activeDeviceId, setActiveDeviceId] = useState<string>(initialState.activeId);
+  const [apConfig, setApConfig] = useState<APConfig>(() =>
+    loadFromStorage(STORAGE_KEYS.apConfig, DEFAULT_AP_CONFIG)
+  );
+  const [connection, setConnection] = useState<ConnectionSettings>(() =>
+    loadFromStorage(STORAGE_KEYS.connection, DEFAULT_CONNECTION_SETTINGS)
+  );
+
+  const [espInfo, setEspInfo] = useState<EspDeviceInfo | null>(null);
+  const [isConnOpen, setIsConnOpen] = useState(false);
+  const [logs, setLogs] = useState<TransmissionEntry[]>([]);
+
+  useEffect(() => {
+    window.localStorage.setItem(STORAGE_KEYS.devices, JSON.stringify(devices));
+  }, [devices]);
+
+  useEffect(() => {
+    window.localStorage.setItem(STORAGE_KEYS.activeDeviceId, JSON.stringify(activeDeviceId));
+  }, [activeDeviceId]);
+
+  useEffect(() => {
+    window.localStorage.setItem(STORAGE_KEYS.apConfig, JSON.stringify(apConfig));
+  }, [apConfig]);
+
+  useEffect(() => {
+    window.localStorage.setItem(STORAGE_KEYS.connection, JSON.stringify(connection));
+  }, [connection]);
+
+  const handleAddDevice = (device: RemoteDevice) => {
+    setDevices((prev) => [...prev, device]);
+  };
+
+  const handleDeleteDevice = (id: string) => {
+    setDevices((prev) => {
+      const next = prev.filter((d) => d.id !== id);
+      if (activeDeviceId === id && next[0]) {
+        setActiveDeviceId(next[0].id);
+      }
+      return next;
+    });
+  };
+
+  const handleUpdateButton = (deviceId: string, updated: RemoteButton) => {
+    setDevices((prev) =>
+      prev.map((dev) =>
+        dev.id !== deviceId
+          ? dev
+          : {
+              ...dev,
+              buttons: dev.buttons.map((b) => (b.id === updated.id ? updated : b)),
+            }
+      )
+    );
+  };
+
+  const handleAddButton = (deviceId: string, button: RemoteButton) => {
+    setDevices((prev) =>
+      prev.map((dev) =>
+        dev.id !== deviceId ? dev : { ...dev, buttons: [...dev.buttons, button] }
+      )
+    );
+  };
+
+  const handleDeleteButton = (deviceId: string, buttonId: string) => {
+    setDevices((prev) =>
+      prev.map((dev) =>
+        dev.id !== deviceId
+          ? dev
+          : { ...dev, buttons: dev.buttons.filter((b) => b.id !== buttonId) }
+      )
+    );
+  };
+
+  const handleReorderButtons = (deviceId: string, fromIndex: number, toIndex: number) => {
+    setDevices((prev) =>
+      prev.map((dev) => {
+        if (dev.id !== deviceId) return dev;
+        const next = [...dev.buttons];
+        if (
+          fromIndex < 0 ||
+          toIndex < 0 ||
+          fromIndex >= next.length ||
+          toIndex >= next.length ||
+          fromIndex === toIndex
+        ) {
+          return dev;
+        }
+        [next[fromIndex], next[toIndex]] = [next[toIndex], next[fromIndex]];
+        return { ...dev, buttons: next };
+      })
+    );
+  };
+
+  const handleUpdateAcState = (
+    deviceId: string,
+    patch: Partial<NonNullable<RemoteDevice['acState']>>
+  ) => {
+    setDevices((prev) =>
+      prev.map((dev) =>
+        dev.id !== deviceId || !dev.acState
+          ? dev
+          : { ...dev, acState: { ...dev.acState, ...patch } }
+      )
+    );
+  };
+
+  const handleSendButton = async (device: RemoteDevice, button: RemoteButton) => {
+    const res = await sendIrSignal(connection, button.signal);
+    const entry: TransmissionEntry = {
+      id: `tx-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      timestamp: new Date().toLocaleTimeString('pl-PL'),
+      deviceName: device.name,
+      buttonLabel: button.label,
+      signal: button.signal,
+      target: connection.endpointUrl,
+      ok: res.ok,
+      note: res.note,
+    };
+    setLogs((prev) => [entry, ...prev].slice(0, 30));
+  };
+
+  const handleAssignLearnedSignal = (
+    deviceId: string,
+    targetButtonId: string | 'new',
+    newButtonLabel: string,
+    signal: { protocol: IRProtocol; code: string; bits: number; raw?: number[] }
+  ) => {
+    setDevices((prev) =>
+      prev.map((dev) => {
+        if (dev.id !== deviceId) return dev;
+        if (targetButtonId === 'new') {
+          const added: RemoteButton = {
+            id: `btn-${Date.now()}`,
+            label: newButtonLabel,
+            role: 'custom',
+            signal,
+          };
+          return { ...dev, buttons: [...dev.buttons, added] };
+        }
+        if (targetButtonId.endsWith('::secondary')) {
+          const realId = targetButtonId.slice(0, -'::secondary'.length);
+          return {
+            ...dev,
+            buttons: dev.buttons.map((b) =>
+              b.id === realId ? { ...b, secondarySignal: signal } : b
+            ),
+          };
+        }
+        const realId = targetButtonId.endsWith('::primary')
+          ? targetButtonId.slice(0, -'::primary'.length)
+          : targetButtonId;
+        return {
+          ...dev,
+          buttons: dev.buttons.map((b) =>
+            b.id === realId ? { ...b, signal } : b
+          ),
+        };
+      })
+    );
+  };
+
+  const connectionButtonLabel =
+    connection.mode === 'hardware'
+      ? espInfo
+        ? `ESP · ${espInfo.ip}`
+        : `ESP · ${connection.endpointUrl.replace(/^https?:\/\//, '')}`
+      : 'Połącz z ESP';
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#F4F5F7] text-zinc-900">
+      <TopBar
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        onOpenConnection={() => setIsConnOpen(true)}
+        connectionLabel={connectionButtonLabel}
+      />
+
+      <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-6 pb-24 md:pb-12">
+        {activeTab === 'remote' && (
+          <RemoteView
+            devices={devices}
+            activeDeviceId={activeDeviceId}
+            onSelectDevice={setActiveDeviceId}
+            onAddDevice={handleAddDevice}
+            onDeleteDevice={handleDeleteDevice}
+            onUpdateButton={handleUpdateButton}
+            onAddButton={handleAddButton}
+            onDeleteButton={handleDeleteButton}
+            onReorderButtons={handleReorderButtons}
+            onUpdateAcState={handleUpdateAcState}
+            onSendButton={handleSendButton}
+            connection={connection}
+            apConfig={apConfig}
+            logs={logs}
+            onClearLogs={() => setLogs([])}
+          />
+        )}
+
+        {activeTab === 'learn' && (
+          <LearnView
+            devices={devices}
+            connection={connection}
+            onAssignSignal={handleAssignLearnedSignal}
+          />
+        )}
+
+        {activeTab === 'ap' && (
+          <ApConfigView
+            config={apConfig}
+            onChange={setApConfig}
+            connection={connection}
+            onGoToFirmware={() => setActiveTab('firmware')}
+          />
+        )}
+
+        {activeTab === 'firmware' && (
+          <FirmwareView
+            apConfig={apConfig}
+            onGoToApConfig={() => setActiveTab('ap')}
+          />
+        )}
+
+        {activeTab === 'simulator' && (
+          <SimulatorView
+            devices={devices}
+            activeDeviceId={activeDeviceId}
+            onSelectDevice={setActiveDeviceId}
+            onSendButton={handleSendButton}
+            onUpdateAcState={handleUpdateAcState}
+            onUpdateButton={handleUpdateButton}
+            onAddButton={handleAddButton}
+            onDeleteButton={handleDeleteButton}
+            onReorderButtons={handleReorderButtons}
+            apConfig={apConfig}
+            connection={connection}
+            logs={logs}
+          />
+        )}
+      </main>
+
+      <ConnectionModal
+        isOpen={isConnOpen}
+        onClose={() => setIsConnOpen(false)}
+        settings={connection}
+        onSaveSettings={setConnection}
+        espInfo={espInfo}
+        onUpdateEspInfo={setEspInfo}
+        apIpFallback={apConfig.apIp}
+      />
+
+      <OfflineIndicator />
+    </div>
+  );
+}

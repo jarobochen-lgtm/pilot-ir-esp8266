@@ -1,0 +1,6 @@
+{
+  "name": "IR Studio",
+  "description": "Uniwersalny pilot podczerwieni (IR) z konfiguracją modułu ESP8266 w trybie Access Point (AP) i generatorem firmware.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
