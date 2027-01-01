@@ -6,6 +6,16 @@ on:
     branches:
       - main
       - master
+    # Zmiany tylko w dokumentacji nie budują APK od nowa.
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+    # Tag wersji, np. v0.1.0, publikuje APK w GitHub Releases.
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
 
 jobs:
   build-apk:
@@ -109,15 +119,96 @@ jobs:
               print("Skopiowano ikonę APK bez skalowania (fallback).")
           PYEOF
 
-      - name: Zbuduj plik APK (debug)
+      # Tylko dla tagów v*: APK release podpisany własnym kluczem.
+      # Klucz i hasła są w sekretach repozytorium (Settings > Secrets
+      # and variables > Actions), nigdy w kodzie:
+      #   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD,
+      #   ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
+      - name: Przygotuj podpisywanie wersji release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          for v in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!v}" ]; then
+              echo "::error::Brak sekretu $v — dodaj go w Settings > Secrets and variables > Actions."
+              exit 1
+            fi
+          done
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/app/release.keystore
+          python3 - <<'PYEOF'
+          import os, re
+          p = 'android/app/build.gradle'
+          s = open(p).read()
+          signing = """
+              signingConfigs {
+                  release {
+                      storeFile file('release.keystore')
+                      storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+                      keyAlias System.getenv('ANDROID_KEY_ALIAS')
+                      keyPassword System.getenv('ANDROID_KEY_PASSWORD')
+                  }
+              }
+          """
+          if 'signingConfigs' not in s:
+              s = s.replace('    buildTypes {', signing + '    buildTypes {', 1)
+          s, n = re.subn(r'(buildTypes\s*\{\s*release\s*\{)',
+                         r'\1\n            signingConfig signingConfigs.release', s, count=1)
+          assert n == 1, 'nie znaleziono buildTypes.release w build.gradle'
+          version = os.environ['GITHUB_REF_NAME'].lstrip('v')
+          s = re.sub(r'versionName "[^"]*"', f'versionName "{version}"', s)
+          s = re.sub(r'versionCode \d+', f"versionCode {os.environ['GITHUB_RUN_NUMBER']}", s)
+          open(p, 'w').write(s)
+          print('build.gradle: podpis release, versionName', version)
+          PYEOF
+
+      - name: Zbuduj plik APK
         working-directory: android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            ./gradlew assembleRelease --no-daemon
+          else
+            ./gradlew assembleDebug --no-daemon
+          fi
+
+      - name: Nazwij plik APK wersją
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            VERSION="$GITHUB_REF_NAME"
+            SRC=android/app/build/outputs/apk/release/app-release.apk
+          else
+            VERSION="dev-${GITHUB_SHA::7}"
+            SRC=android/app/build/outputs/apk/debug/app-debug.apk
+          fi
+          cp "$SRC" "IR-Pilot-${VERSION}.apk"
+          echo "APK_FILE=IR-Pilot-${VERSION}.apk" >> "$GITHUB_ENV"
 
       - name: Udostępnij gotowy plik APK do pobrania
         uses: actions/upload-artifact@v4
         with:
           name: IR-Pilot-Android-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ env.APK_FILE }}
           retention-days: 30
+
+      # Tylko dla tagów v*: publikacja w GitHub Releases. Jeśli release
+      # o tym tagu już istnieje, plik APK jest w nim podmieniany.
+      - name: Opublikuj APK w GitHub Releases
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$APK_FILE" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "$APK_FILE" \
+              --title "IR Pilot $GITHUB_REF_NAME" \
+              --generate-notes
+          fi
