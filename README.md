@@ -22,6 +22,14 @@ Aplikacja zawiera konfigurator modułu oraz generator firmware dla ESP8266.
 
 Szczegóły: **[Instrukcja obsługi](docs/instrukcja-obslugi.md)**
 
+## Zrzuty ekranu
+
+| Pilot Pioneer CU-XR056 | Klimatyzacja |
+| --- | --- |
+| ![Pilot Pioneer CU-XR056](docs/screenshots/pilot-pioneer.jpg) | ![Klimatyzacja](docs/screenshots/klimatyzacja.jpg) |
+| **Makra** | **Uczenie kodów IR** |
+| ![Makra](docs/screenshots/makra.jpg) | ![Uczenie kodów IR](docs/screenshots/uczenie-ir.jpg) |
+
 ## Pobieranie aplikacji Android
 
 Gotowy plik APK znajdziesz w zakładce
