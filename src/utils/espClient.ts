@@ -376,6 +376,7 @@ export async function pushApConfigToEsp(
           irTxPin: config.irTxPin,
           irRxPin: config.irRxPin,
           statusLedPin: config.statusLedPin,
+          mdnsHostname: (config.mdnsHostname ?? '').trim(),
         }),
       },
       settings.timeoutMs

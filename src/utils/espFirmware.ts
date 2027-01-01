@@ -12,11 +12,28 @@ function ipToCommaList(ip: string, fallback: string): string {
   return parts.join(', ');
 }
 
+export function sanitizeMdnsHostname(raw?: string): string {
+  const base = (raw ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/\.local$/i, '')
+    .replace(/ł/g, 'l')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 32)
+    .replace(/-+$/g, '');
+  return base || 'ir-pilot';
+}
+
 export function generateEsp8266Firmware(config: APConfig): string {
   const apSsid = escapeCppString(config.apSsid || 'ESP-IR-Pilot');
   const apPass = config.apOpenNetwork ? '' : escapeCppString(config.apPassword || 'pilot1234');
   const staSsid = escapeCppString(config.staSsid || '');
   const staPass = escapeCppString(config.staPassword || '');
+  const mdnsHost = escapeCppString(sanitizeMdnsHostname(config.mdnsHostname));
   const apIpList = ipToCommaList(config.apIp, '192, 168, 4, 1');
   const apGwList = ipToCommaList(config.apGateway, '192, 168, 4, 1');
   const apSubList = ipToCommaList(config.apSubnet, '255, 255, 255, 0');
@@ -27,6 +44,7 @@ export function generateEsp8266Firmware(config: APConfig): string {
  *   Tryb Wi-Fi: ${config.wifiMode === 'AP_STA' ? 'WIFI_AP_STA (AP + Domowe Wi-Fi)' : 'WIFI_AP (Samodzielny Punkt Dostępowy)'}
  *   SSID AP:    ${config.apSsid}
  *   IP AP:      ${config.apIp}
+ *   mDNS / OTA: http://${mdnsHost}.local (${mdnsHost})
  *   IR TX Pin:  GPIO${config.irTxPin}
  *   IR RX Pin:  GPIO${config.irRxPin}
  *
@@ -69,6 +87,7 @@ struct NetworkConfig {
   String wifiMode = "${config.wifiMode}";
   String staSsid = "${staSsid}";
   String staPass = "${staPass}";
+  String mdnsHost = "${mdnsHost}";
   uint8_t txPin = DEFAULT_IR_TX_PIN;
   uint8_t rxPin = DEFAULT_IR_RX_PIN;
 };
@@ -203,6 +222,11 @@ void loadConfigFromFS() {
     if (doc["wifiMode"].is<const char*>()) cfg.wifiMode = doc["wifiMode"].as<String>();
     if (doc["staSsid"].is<const char*>()) cfg.staSsid = doc["staSsid"].as<String>();
     if (doc["staPass"].is<const char*>()) cfg.staPass = doc["staPass"].as<String>();
+    if (doc["mdnsHost"].is<const char*>()) {
+      String h = doc["mdnsHost"].as<String>();
+      h.trim();
+      if (h.length() > 0) cfg.mdnsHost = h;
+    }
     if (doc["txPin"].is<uint8_t>()) cfg.txPin = doc["txPin"].as<uint8_t>();
     if (doc["rxPin"].is<uint8_t>()) cfg.rxPin = doc["rxPin"].as<uint8_t>();
   }
@@ -227,6 +251,7 @@ void saveConfigToFS() {
   doc["wifiMode"] = cfg.wifiMode;
   doc["staSsid"] = cfg.staSsid;
   doc["staPass"] = cfg.staPass;
+  doc["mdnsHost"] = cfg.mdnsHost;
   doc["txPin"] = cfg.txPin;
   doc["rxPin"] = cfg.rxPin;
 
@@ -258,7 +283,7 @@ void printStaDetails() {
   Serial.println("[Wi-Fi STA] Sygnal:  " + String(WiFi.RSSI()) + " dBm");
   Serial.println("[Wi-Fi STA] MAC:     " + WiFi.macAddress());
   Serial.println("[Wi-Fi STA] Pilot:   http://" + WiFi.localIP().toString());
-  Serial.println("[Wi-Fi STA] mDNS:    http://ir-pilot.local");
+  Serial.println("[Wi-Fi STA] mDNS:    http://" + cfg.mdnsHost + ".local");
   Serial.println("----------------------------------------");
 }
 
@@ -302,6 +327,7 @@ void setupWiFiAP() {
     }
 
     Serial.print("[Wi-Fi STA] Laczenie z siecia \\"" + cfg.staSsid + "\\"");
+    WiFi.hostname(cfg.mdnsHost.c_str());
     WiFi.begin(cfg.staSsid.c_str(), cfg.staPass.c_str());
 
     const uint8_t maxAttempts = 30; // ok. 15 s
@@ -342,7 +368,7 @@ void handleInfo() {
   doc["staConnected"] = staConnected;
   doc["staIp"] = staConnected ? WiFi.localIP().toString() : "";
   doc["staRssi"] = staConnected ? WiFi.RSSI() : 0;
-  doc["mdns"] = "ir-pilot.local";
+  doc["mdns"] = cfg.mdnsHost + ".local";
   doc["txPin"] = cfg.txPin;
   doc["rxPin"] = cfg.rxPin;
   doc["uptimeSec"] = millis() / 1000;
@@ -611,6 +637,14 @@ void handleApConfig() {
   if (doc["wifiMode"].is<const char*>()) cfg.wifiMode = doc["wifiMode"].as<String>();
   if (doc["staSsid"].is<const char*>()) cfg.staSsid = doc["staSsid"].as<String>();
   if (doc["staPassword"].is<const char*>()) cfg.staPass = doc["staPassword"].as<String>();
+  if (doc["mdnsHostname"].is<const char*>()) {
+    String h = doc["mdnsHostname"].as<String>();
+    h.trim();
+    h.toLowerCase();
+    h.replace(".local", "");
+    h.replace(" ", "-");
+    if (h.length() > 0) cfg.mdnsHost = h;
+  }
   if (doc["irTxPin"].is<uint8_t>()) cfg.txPin = doc["irTxPin"].as<uint8_t>();
   if (doc["irRxPin"].is<uint8_t>()) cfg.rxPin = doc["irRxPin"].as<uint8_t>();
 
@@ -686,15 +720,15 @@ void setup() {
   });
 
   server.begin();
-  if (MDNS.begin("ir-pilot")) {
+  if (MDNS.begin(cfg.mdnsHost.c_str())) {
     MDNS.addService("http", "tcp", 80);
-    Serial.println("[mDNS] Adres: http://ir-pilot.local");
+    Serial.println("[mDNS] Adres: http://" + cfg.mdnsHost + ".local");
   } else {
     Serial.println("[mDNS] Blad startu mDNS");
   }
-  ArduinoOTA.setHostname("ir-pilot");
+  ArduinoOTA.setHostname(cfg.mdnsHost.c_str());
   ArduinoOTA.begin();
-  Serial.println("[OTA] Aktualizacja HTTP: /update | ArduinoOTA: ir-pilot");
+  Serial.println("[OTA] Aktualizacja HTTP: /update | ArduinoOTA: " + cfg.mdnsHost);
   Serial.println("[HTTP] Serwer uruchomiony na porcie 80");
   Serial.println("[HTTP] Endpointy: /api/info, /api/send, /api/macro, /api/learn, /api/timer, /api/ap-config, /update");
   Serial.println("========================================");

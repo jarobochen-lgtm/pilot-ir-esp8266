@@ -925,6 +925,8 @@ export default function App() {
         {appMode === 'studio' && activeTab === 'firmware' && (
           <FirmwareView
             apConfig={apConfig}
+            onChangeApConfig={setApConfig}
+            roomConfigs={roomConfigs}
             onGoToApConfig={() => setActiveTab('ap')}
           />
         )}

@@ -106,6 +106,7 @@ export const DEFAULT_AP_CONFIG: APConfig = {
   irRxPin: 14,
   statusLedPin: 2,
   irFrequencyKhz: 38,
+  mdnsHostname: 'ir-pilot',
 };
 
 export const DEFAULT_CONNECTION_SETTINGS: ConnectionSettings = {

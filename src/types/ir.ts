@@ -150,6 +150,7 @@ export interface APConfig {
   irRxPin: number; // GPIO number (e.g. 14 for D5)
   statusLedPin: number; // GPIO number (e.g. 2 for D4)
   irFrequencyKhz: number;
+  mdnsHostname?: string; // e.g. "ir-salon" -> http://ir-salon.local
 }
 
 export interface ConnectionSettings {

@@ -29,6 +29,7 @@ import { pushApConfigToEsp } from '../utils/espClient';
 import { hapticTest, isHapticsSupported } from '../utils/haptics';
 import { isWakeLockSupported } from '../hooks/useWakeLock';
 import { DEFAULT_IR_DATABASES, parseDatabaseUrl } from '../utils/irDatabaseClient';
+import { sanitizeMdnsHostname } from '../utils/espFirmware';
 import { RoomManagerList } from './RoomManager';
 
 interface ApConfigViewProps {
@@ -321,6 +322,36 @@ export function ApConfigView({
             </div>
           </div>
 
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label htmlFor="ap-mdns" className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                Nazwa mDNS / hosta OTA (bez .local)
+              </label>
+              <input
+                id="ap-mdns"
+                type="text"
+                maxLength={32}
+                placeholder="np. ir-salon"
+                value={config.mdnsHostname ?? ''}
+                onChange={(e) => onChange({ ...config, mdnsHostname: e.target.value })}
+                onBlur={() =>
+                  onChange({ ...config, mdnsHostname: sanitizeMdnsHostname(config.mdnsHostname) })
+                }
+                className="w-full min-h-[44px] px-3.5 py-2 text-sm font-mono bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 border border-zinc-300 dark:border-zinc-700 rounded-xl focus:outline-none focus:border-orange-600"
+              />
+            </div>
+            <div className="flex flex-col justify-end">
+              <div className="min-h-[44px] px-3.5 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 flex items-center text-xs text-zinc-600 dark:text-zinc-400">
+                <span>
+                  Adres w sieci:{' '}
+                  <strong className="font-mono text-zinc-900 dark:text-zinc-100">
+                    http://{sanitizeMdnsHostname(config.mdnsHostname)}.local
+                  </strong>
+                </span>
+              </div>
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
             <label className="flex items-center gap-3 p-3 border border-zinc-200 dark:border-zinc-800 rounded-xl cursor-pointer hover:bg-zinc-50 dark:hover:bg-zinc-800/60">
               <input
@@ -533,7 +564,7 @@ export function ApConfigView({
             <div className="py-2.5 flex justify-between gap-2">
               <span className="text-zinc-500">Adres mDNS</span>
               <span className="font-mono font-medium text-zinc-900">
-                http://{espInfo?.mdns || 'ir-pilot.local'}
+                http://{sanitizeMdnsHostname(config.mdnsHostname)}.local
               </span>
             </div>
             {espInfo?.staConnected && espInfo.staIp && (
@@ -984,7 +1015,8 @@ export function ApConfigView({
               <span className="font-mono text-zinc-900 dark:text-zinc-100">
                 {connection.endpointUrl.replace(/\/+$/, '')}/update
               </span>{' '}
-              (lub z Arduino IDE przez sieć <span className="font-mono">ir-pilot</span>).
+              (lub z Arduino IDE przez sieć{' '}
+              <span className="font-mono">{sanitizeMdnsHostname(config.mdnsHostname)}</span>).
             </p>
           </div>
         </div>
