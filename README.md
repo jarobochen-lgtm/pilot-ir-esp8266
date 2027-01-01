@@ -22,6 +22,20 @@ Aplikacja zawiera konfigurator modułu oraz generator firmware dla ESP8266.
 
 Szczegóły: **[Instrukcja obsługi](docs/instrukcja-obslugi.md)**
 
+## Schemat połączeń
+
+![Schemat połączeń ESP8266 z nadajnikiem i odbiornikiem IR](docs/schemat-polaczen.svg)
+
+- **Nadajnik:** D2 (GPIO4) → R1 220 Ω → baza tranzystora Q1 2N2222 (NPN),
+  emiter do masy, kolektor przez diodę LED IR 940 nm (D1, katoda do
+  kolektora) i rezystor R2 22 Ω do +5 V. R2 ogranicza prąd diody —
+  dobierz go do użytej diody (typowo 10–47 Ω przy +5 V); bez niego dioda
+  i tranzystor mogą ulec uszkodzeniu.
+- **Odbiornik:** TSOP4838 (38 kHz) — OUT do D5 (GPIO14), VCC do 3V3,
+  GND do masy; kondensator C1 100 nF między VCC a GND przy odbiorniku.
+- Masa ESP8266, emitera Q1 i odbiornika wspólna. Piny TX/RX zgodne
+  z domyślną konfiguracją firmware generowanego przez aplikację.
+
 ## Zrzuty ekranu
 
 | Pilot Pioneer CU-XR056 | Klimatyzacja |
