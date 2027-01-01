@@ -33,8 +33,11 @@ Szczegóły: **[Instrukcja obsługi](docs/instrukcja-obslugi.md)**
   i tranzystor mogą ulec uszkodzeniu.
 - **Odbiornik:** TSOP4838 (38 kHz) — OUT do D5 (GPIO14), VCC do 3V3,
   GND do masy; kondensator C1 100 nF między VCC a GND przy odbiorniku.
-- Masa ESP8266, emitera Q1 i odbiornika wspólna. Piny TX/RX zgodne
-  z domyślną konfiguracją firmware generowanego przez aplikację.
+- Masa ESP8266, emitera Q1 i odbiornika wspólna. Na schemacie piny
+  domyślne: TX = D2 (GPIO4), RX = D5 (GPIO14) — w konfiguratorze
+  (zakładka Tryb AP, „Płytka ESP8266 i mapowanie pinów IR”) można
+  wybrać inne GPIO dla nadajnika i odbiornika, np. RX na D6 (GPIO12);
+  wtedy podłącz odbiornik do wybranego pinu.
 
 ## Bezpieczeństwo — zmień hasła na własne
 
