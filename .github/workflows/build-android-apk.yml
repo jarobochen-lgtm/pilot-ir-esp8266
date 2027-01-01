@@ -50,7 +50,7 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Włącz połączenia HTTP do ESP8266 (cleartext)
+      - name: Włącz połączenia HTTP do ESP8266 (cleartext) i wibracje
         run: |
           node << 'EOF'
           const fs = require('fs');
@@ -58,8 +58,14 @@ jobs:
           let xml = fs.readFileSync(p, 'utf8');
           if (!xml.includes('android:usesCleartextTraffic')) {
             xml = xml.replace(/<application\b/, '<application android:usesCleartextTraffic="true"');
-            fs.writeFileSync(p, xml);
           }
+          if (!xml.includes('android.permission.VIBRATE')) {
+            xml = xml.replace(
+              /<application\b/,
+              '<uses-permission android:name="android.permission.VIBRATE" />\n    <application'
+            );
+          }
+          fs.writeFileSync(p, xml);
           EOF
 
       - name: Ustaw ikonę aplikacji Android

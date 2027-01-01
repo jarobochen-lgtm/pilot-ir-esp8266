@@ -1,5 +1,28 @@
-import { useEffect, useState } from 'react';
-import { Check, Copy, Download, Pencil, Plus, Radio, RotateCcw, Smartphone, Trash2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  Check,
+  Copy,
+  Database,
+  DoorOpen,
+  Download,
+  Eye,
+  Lock,
+  Pencil,
+  Plus,
+  Radio,
+  RotateCcw,
+  Search,
+  Smartphone,
+  Star,
+  Trash2,
+  Unlock,
+  Upload,
+  X,
+} from 'lucide-react';
 import {
   APConfig,
   AppExperienceMode,
@@ -8,31 +31,46 @@ import {
   ConnectionSettings,
   DeviceCategory,
   DualOrientation,
+  EspTimerStatus,
+  FavoriteRef,
   IRMacro,
   IRProtocol,
   IRSignal,
   RemoteButton,
   RemoteDevice,
+  RoomConfig,
   TransmissionEntry,
 } from '../types/ir';
-import { createPioneerButtons, SAMPLE_CAPTURED_FRAMES } from '../data/presets';
-import { pollIrLearning, startIrLearning } from '../utils/espClient';
+import { REMOTE_TEMPLATES } from '../data/presets';
+import {
+  cancelEspTimer,
+  pollIrLearning,
+  resolveRoomConnection,
+  setEspTimer,
+  startIrLearning,
+} from '../utils/espClient';
 import { exportStandaloneHtml } from '../utils/espFirmware';
-import { hapticCapture } from '../utils/haptics';
+import { hapticCapture, hapticSend } from '../utils/haptics';
 import { PWAInstallButton } from './PWAInstallButton';
 import { RemoteButtonGrid } from './RemoteButtonGrid';
 import { RemoteExtrasPanel } from './RemoteExtrasPanel';
+import { RoomManagerModal } from './RoomManager';
 
 interface RemoteViewProps {
   devices: RemoteDevice[];
   activeDeviceId: string;
   onSelectDevice: (id: string) => void;
   onAddDevice: (device: RemoteDevice) => void;
+  onUpdateDevice: (
+    deviceId: string,
+    patch: Partial<Pick<RemoteDevice, 'name' | 'brand' | 'room' | 'category'>>
+  ) => void;
   onDeleteDevice: (id: string) => void;
   onUpdateButton: (deviceId: string, button: RemoteButton) => void;
   onAddButton: (deviceId: string, button: RemoteButton) => void;
   onDeleteButton: (deviceId: string, buttonId: string) => void;
   onReorderButtons: (deviceId: string, fromIndex: number, toIndex: number) => void;
+  onReorderDevices: (fromIndex: number, toIndex: number) => void;
   onUpdateAcState: (deviceId: string, patch: Partial<NonNullable<RemoteDevice['acState']>>) => void;
   onSendButton: (device: RemoteDevice, button: RemoteButton) => Promise<void>;
   connection: ConnectionSettings;
@@ -56,8 +94,19 @@ interface RemoteViewProps {
   onDuplicateDevice: (id: string) => void;
   onResetDevice: (id: string) => void;
   isPresetDevice: (id: string) => boolean;
+  onExportDevice: (deviceId: string) => { ok: boolean; message: string };
+  onImportRemoteFile: (file: File) => Promise<{ ok: boolean; message: string }>;
+  onOpenDatabaseBrowser: () => void;
   hapticsEnabled: boolean;
   onResolvedEndpoint?: (url: string) => void;
+  favorites: FavoriteRef[];
+  onToggleFavorite: (deviceId: string, buttonId: string, part?: 'primary' | 'secondary') => void;
+  editLocked: boolean;
+  onToggleEditLocked: () => void;
+  wakeLockActive: boolean;
+  roomConfigs: RoomConfig[];
+  onSaveRoom: (room: RoomConfig, previousName?: string) => void;
+  onDeleteRoom: (roomId: string) => void;
 }
 
 const PROTOCOLS: IRProtocol[] = ['NEC', 'SAMSUNG', 'SONY', 'RC5', 'RC6', 'LG', 'PANASONIC', 'PIONEER', 'JVC', 'SHARP', 'DENON', 'RAW'];
@@ -84,11 +133,13 @@ export function RemoteView({
   activeDeviceId,
   onSelectDevice,
   onAddDevice,
+  onUpdateDevice,
   onDeleteDevice,
   onUpdateButton,
   onAddButton,
   onDeleteButton,
   onReorderButtons,
+  onReorderDevices,
   onUpdateAcState,
   onSendButton,
   connection,
@@ -107,15 +158,40 @@ export function RemoteView({
   onDuplicateDevice,
   onResetDevice,
   isPresetDevice,
+  onExportDevice,
+  onImportRemoteFile,
+  onOpenDatabaseBrowser,
   hapticsEnabled,
   onResolvedEndpoint,
+  favorites,
+  onToggleFavorite,
+  editLocked,
+  onToggleEditLocked,
+  wakeLockActive,
+  roomConfigs,
+  onSaveRoom,
+  onDeleteRoom,
 }: RemoteViewProps) {
   const activeDevice = devices.find((d) => d.id === activeDeviceId) ?? devices[0];
+  const activeRoomConnection = resolveRoomConnection(
+    connection,
+    roomConfigs,
+    activeDevice?.room
+  );
+  const [isRoomModalOpen, setIsRoomModalOpen] = useState(false);
   const [selectedButtonId, setSelectedButtonId] = useState<string>(
     activeDevice?.buttons[0]?.id ?? ''
   );
   const [editMode, setEditMode] = useState(false);
   const [confirmResetId, setConfirmResetId] = useState<string | null>(null);
+  const [confirmDeleteDeviceId, setConfirmDeleteDeviceId] = useState<string | null>(null);
+  const [showEditDeviceMeta, setShowEditDeviceMeta] = useState(false);
+  const [metaName, setMetaName] = useState('');
+  const [metaBrand, setMetaBrand] = useState('');
+  const [metaRoom, setMetaRoom] = useState('');
+  const [metaCategory, setMetaCategory] = useState<DeviceCategory>('tv');
+  const [deviceQuery, setDeviceQuery] = useState('');
+  const [selectedRoom, setSelectedRoom] = useState<string>('ALL');
   const [learnMode, setLearnMode] = useState(false);
   const [listening, setListening] = useState(false);
   const [captured, setCaptured] = useState<{
@@ -128,13 +204,32 @@ export function RemoteView({
   const [learnNotice, setLearnNotice] = useState<string | null>(null);
   const [lastAssignedKey, setLastAssignedKey] = useState<string | null>(null);
   const [txFlash, setTxFlash] = useState(false);
+  const [timerSync, setTimerSync] = useState<{ status: EspTimerStatus; seq: number } | null>(null);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [transferNotice, setTransferNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleImportFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const res = await onImportRemoteFile(file);
+    setTransferNotice({ ok: res.ok, text: res.message });
+    setActionNotice(res.message);
+  };
+
+  const handleExportOne = (deviceId: string) => {
+    const res = onExportDevice(deviceId);
+    setTransferNotice({ ok: res.ok, text: res.message });
+    setActionNotice(res.message);
+  };
 
   // Add device form state
   const [showAddDevice, setShowAddDevice] = useState(false);
   const [newDevName, setNewDevName] = useState('');
   const [newDevBrand, setNewDevBrand] = useState('');
   const [newDevRoom, setNewDevRoom] = useState('Salon');
-  const [newDevCategory, setNewDevCategory] = useState<DeviceCategory | 'hifi_4col'>('tv');
+  const [newDevTemplateId, setNewDevTemplateId] = useState<string>(REMOTE_TEMPLATES[0].id);
 
   // Add button form state
   const [showAddButton, setShowAddButton] = useState(false);
@@ -151,7 +246,7 @@ export function RemoteView({
       if (inFlight || cancelled) return;
       inFlight = true;
       try {
-        const res = await pollIrLearning(connection);
+        const res = await pollIrLearning(activeRoomConnection);
         if (!cancelled && res.ok && res.data?.captured) {
           setCaptured({
             protocol: res.data.protocol,
@@ -171,23 +266,178 @@ export function RemoteView({
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [learnMode, listening, connection, hapticsEnabled]);
+  }, [learnMode, listening, activeRoomConnection, hapticsEnabled]);
+
+  useEffect(() => {
+    if (editLocked) {
+      setEditMode(false);
+      setLearnMode(false);
+      setListening(false);
+      setHoveredInfo(null);
+      setShowEditDeviceMeta(false);
+      setConfirmDeleteDeviceId(null);
+      setShowAddDevice(false);
+    }
+  }, [editLocked]);
+
+  const rooms = Array.from(
+    new Set([
+      ...roomConfigs.map((r) => r.name.trim()).filter(Boolean),
+      ...devices.map((d) => d.room.trim()).filter(Boolean),
+    ])
+  );
+
+  useEffect(() => {
+    if (selectedRoom !== 'ALL' && !rooms.includes(selectedRoom)) {
+      setSelectedRoom('ALL');
+    }
+  }, [rooms, selectedRoom]);
+
+  const triggerSendRef = useRef<
+    ((btn: RemoteButton | undefined, targetDeviceOverride?: RemoteDevice) => Promise<void>) | null
+  >(null);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (editMode || learnMode || e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (!activeDevice) return;
+
+      const findByRole = (roles: RemoteButton['role'][]) =>
+        activeDevice.buttons.find((b) => roles.includes(b.role));
+
+      let match: RemoteButton | undefined;
+      switch (e.key) {
+        case 'ArrowUp':
+          match = findByRole(['up']);
+          break;
+        case 'ArrowDown':
+          match = findByRole(['down']);
+          break;
+        case 'ArrowLeft':
+          match = findByRole(['left']);
+          break;
+        case 'ArrowRight':
+          match = findByRole(['right']);
+          break;
+        case 'Enter':
+        case ' ':
+          match = findByRole(['ok', 'play_pause']);
+          break;
+        case '+':
+        case '=': {
+          const direct = findByRole(['vol_up']);
+          if (direct) {
+            match = direct;
+          } else {
+            const dual = activeDevice.buttons.find(
+              (b) => b.role === 'dual' && /głoś|glos|vol/i.test(b.label)
+            );
+            if (dual) match = { ...dual, label: `${dual.label} ${dual.primaryLabel || '+'}`.trim() };
+          }
+          break;
+        }
+        case '-':
+        case '_': {
+          const direct = findByRole(['vol_down']);
+          if (direct) {
+            match = direct;
+          } else {
+            const dual = activeDevice.buttons.find(
+              (b) => b.role === 'dual' && b.secondarySignal && /głoś|glos|vol/i.test(b.label)
+            );
+            if (dual && dual.secondarySignal) {
+              match = {
+                ...dual,
+                label: `${dual.label} ${dual.secondaryLabel || '-'}`.trim(),
+                signal: dual.secondarySignal,
+              };
+            }
+          }
+          break;
+        }
+        case 'm':
+        case 'M':
+          match = findByRole(['mute']);
+          break;
+        case 'Backspace':
+        case 'Escape':
+          match = findByRole(['back']);
+          break;
+        case 'p':
+        case 'P':
+          match = findByRole(['power']);
+          break;
+        default:
+          return;
+      }
+
+      if (match) {
+        e.preventDefault();
+        void triggerSendRef.current?.(match, activeDevice);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeDevice, editMode, learnMode]);
 
   if (!activeDevice) {
     return null;
   }
 
+  const activeDeviceIndex = devices.findIndex((d) => d.id === activeDevice.id);
+  const isDeviceFavorite = (buttonId: string, part: 'primary' | 'secondary' = 'primary') =>
+    favorites.some(
+      (f) =>
+        f.deviceId === activeDevice.id &&
+        f.buttonId === buttonId &&
+        (f.part ?? 'primary') === part
+    );
+
+  const resolvedFavorites = favorites
+    .map((fav) => {
+      const dev = devices.find((d) => d.id === fav.deviceId);
+      const btn = dev?.buttons.find((b) => b.id === fav.buttonId);
+      if (!dev || !btn || btn.role === 'spacer') return null;
+      const isSec = fav.part === 'secondary' && btn.role === 'dual' && !!btn.secondarySignal;
+      const label =
+        btn.role === 'dual'
+          ? `${btn.label} ${isSec ? btn.secondaryLabel || '-' : btn.primaryLabel || '+'}`
+          : btn.label;
+      const sendBtn: RemoteButton = isSec
+        ? { ...btn, label, signal: btn.secondarySignal! }
+        : { ...btn, label };
+      return { fav, device: dev, button: btn, label, sendBtn };
+    })
+    .filter((x): x is NonNullable<typeof x> => x !== null);
+
   const beginHardwareListen = async (preserveNotice = false) => {
-    if (connection.mode !== 'hardware') {
-      setListening(true);
+    if (activeRoomConnection.mode !== 'hardware') {
+      setListening(false);
+      if (!preserveNotice) {
+        setLearnNotice('Połącz się z ESP8266 w trybie sprzętowym, aby odbierać kody IR.');
+      }
       return;
     }
-    const res = await startIrLearning(connection, apConfig.apIp);
-    if (res.resolvedUrl) onResolvedEndpoint?.(res.resolvedUrl);
+    const res = await startIrLearning(activeRoomConnection, apConfig.apIp);
+    if (res.resolvedUrl && !activeRoomConnection.strictEndpoint) {
+      onResolvedEndpoint?.(res.resolvedUrl);
+    }
     if (res.ok) {
       setListening(true);
       if (!preserveNotice) {
-        setLearnNotice('Skieruj oryginalny pilot w odbiornik ESP8266...');
+        setLearnNotice(
+          `Skieruj oryginalny pilot w odbiornik ESP8266 (${activeRoomConnection.endpointUrl.replace(/^https?:\/\//, '')})...`
+        );
       }
     } else {
       setListening(false);
@@ -216,7 +466,7 @@ export function RemoteView({
           ? `${btn.label} (${part === 'primary' ? btn.primaryLabel || '+' : btn.secondaryLabel || '-'})`
           : btn.label;
       setHoveredInfo({ label: lbl, signal: sig });
-      setLearnNotice('Najpierw odbierz sygnał IR (lub wybierz próbkę powyżej).');
+      setLearnNotice('Najpierw odbierz sygnał IR z odbiornika ESP8266.');
       return;
     }
     const assignedCopy = {
@@ -270,9 +520,9 @@ export function RemoteView({
                 </div>
                 <div className="text-xs text-zinc-300 truncate">
                   {listening
-                    ? connection.mode === 'hardware'
+                    ? activeRoomConnection.mode === 'hardware'
                       ? 'Nasłuch ESP8266... naciśnij pilot'
-                      : 'Wybierz próbkę lub odbierz kod'
+                      : 'Wymagany tryb sprzętowy ESP8266'
                     : 'Gotowy do przypisania kodu'}
                 </div>
               </>
@@ -284,51 +534,86 @@ export function RemoteView({
               </div>
               <div className="text-xs text-zinc-400 truncate">
                 {activeDevice.brand} · {activeDevice.room}
+                {activeRoomConnection.strictEndpoint && (
+                  <span className="font-mono text-orange-400/90">
+                    {' '}· {activeRoomConnection.endpointUrl.replace(/^https?:\/\//, '')}
+                  </span>
+                )}
               </div>
             </>
           )}
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          {appMode === 'pilot' && editMode && devices.length > 1 && (
+          {wakeLockActive && (
+            <span
+              title="Ekran podtrzymywany (Wake Lock)"
+              aria-label="Ekran podtrzymywany"
+              className="w-6 h-6 rounded-lg bg-zinc-800/80 text-amber-400 flex items-center justify-center"
+            >
+              <Eye className="w-3.5 h-3.5" />
+            </span>
+          )}
+          {editLocked ? (
             <button
               type="button"
-              onClick={() => onDeleteDevice(activeDevice.id)}
-              aria-label={`Usuń ${activeDevice.name}`}
-              className="min-w-[34px] min-h-[36px] flex items-center justify-center rounded-xl bg-zinc-800 text-red-400 hover:bg-red-950/60 cursor-pointer"
+              onClick={onToggleEditLocked}
+              title="Edycja zablokowana — kliknij, aby odblokować"
+              aria-label="Odblokuj edycję"
+              className="min-h-[36px] px-2.5 py-1 rounded-xl text-xs font-semibold flex items-center gap-1.5 bg-zinc-800 text-zinc-300 hover:bg-zinc-700 hover:text-white cursor-pointer"
             >
-              <Trash2 className="w-4 h-4" />
+              <Lock className="w-3.5 h-3.5" />
+              <span>Zablok.</span>
             </button>
+          ) : (
+            <>
+              {appMode === 'pilot' && editMode && devices.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setConfirmDeleteDeviceId((prev) =>
+                      prev === activeDevice.id ? null : activeDevice.id
+                    )
+                  }
+                  aria-label={`Usuń ${activeDevice.name}`}
+                  className="min-w-[34px] min-h-[36px] flex items-center justify-center rounded-xl bg-zinc-800 text-red-400 hover:bg-red-950/60 cursor-pointer"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleToggleLearnMode}
+                className={`min-h-[36px] px-2.5 py-1 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
+                  learnMode
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-zinc-800 text-zinc-200 hover:bg-zinc-700'
+                }`}
+              >
+                <Radio className="w-3.5 h-3.5" />
+                <span>{learnMode ? 'Zakończ' : 'Uczenie IR'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setLearnMode(false);
+                  setListening(false);
+                  setHoveredInfo(null);
+                  setShowEditDeviceMeta(false);
+                  setConfirmDeleteDeviceId(null);
+                  setEditMode((v) => !v);
+                }}
+                className={`min-h-[36px] px-2.5 py-1 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
+                  editMode
+                    ? 'bg-orange-600 text-white'
+                    : 'bg-zinc-800 text-zinc-200 hover:bg-zinc-700'
+                }`}
+              >
+                {editMode ? <Check className="w-3.5 h-3.5" /> : <Pencil className="w-3.5 h-3.5" />}
+                <span>{editMode ? 'Gotowe' : editLabel}</span>
+              </button>
+            </>
           )}
-          <button
-            type="button"
-            onClick={handleToggleLearnMode}
-            className={`min-h-[36px] px-2.5 py-1 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
-              learnMode
-                ? 'bg-emerald-600 text-white'
-                : 'bg-zinc-800 text-zinc-200 hover:bg-zinc-700'
-            }`}
-          >
-            <Radio className="w-3.5 h-3.5" />
-            <span>{learnMode ? 'Zakończ' : 'Uczenie IR'}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setLearnMode(false);
-              setListening(false);
-              setHoveredInfo(null);
-              setEditMode((v) => !v);
-            }}
-            className={`min-h-[36px] px-2.5 py-1 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
-              editMode
-                ? 'bg-orange-600 text-white'
-                : 'bg-zinc-800 text-zinc-200 hover:bg-zinc-700'
-            }`}
-          >
-            {editMode ? <Check className="w-3.5 h-3.5" /> : <Pencil className="w-3.5 h-3.5" />}
-            <span>{editMode ? 'Gotowe' : editLabel}</span>
-          </button>
           <span
             aria-hidden="true"
             className={`w-2.5 h-2.5 rounded-full transition-colors duration-150 ${
@@ -342,48 +627,187 @@ export function RemoteView({
         </div>
       </div>
 
+      {editMode && confirmDeleteDeviceId === activeDevice.id && appMode === 'pilot' && devices.length > 1 && (
+        <div className="flex items-center justify-between gap-2 bg-red-950/70 border border-red-700/60 px-3 py-2 rounded-xl text-xs">
+          <span className="text-red-200">Usunąć pilota „{activeDevice.name}”?</span>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                onDeleteDevice(activeDevice.id);
+                setConfirmDeleteDeviceId(null);
+                setEditMode(false);
+              }}
+              className="px-2.5 py-1 rounded-lg bg-red-600 text-white font-semibold cursor-pointer"
+            >
+              Tak
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmDeleteDeviceId(null)}
+              className="px-2.5 py-1 rounded-lg bg-zinc-800 text-zinc-200 cursor-pointer"
+            >
+              Nie
+            </button>
+          </div>
+        </div>
+      )}
+
       {editMode && (
-        <div className="flex flex-wrap items-center gap-1.5 pb-1">
-          <button
-            type="button"
-            onClick={() => onDuplicateDevice(activeDevice.id)}
-            className="min-h-[34px] px-2.5 py-1 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium flex items-center gap-1.5 cursor-pointer"
-          >
-            <Copy className="w-3.5 h-3.5" />
-            <span>Duplikuj pilota</span>
-          </button>
-          {isPresetDevice(activeDevice.id) &&
-            (confirmResetId === activeDevice.id ? (
-              <div className="flex items-center gap-1.5 bg-red-950/70 border border-red-700/60 px-2.5 py-1 rounded-xl text-xs">
-                <span className="text-red-200">Przywrócić domyślne?</span>
+        <div className="space-y-2 pb-1">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                if (!showEditDeviceMeta) {
+                  setMetaName(activeDevice.name);
+                  setMetaBrand(activeDevice.brand);
+                  setMetaRoom(activeDevice.room);
+                  setMetaCategory(activeDevice.category);
+                }
+                setShowEditDeviceMeta((v) => !v);
+              }}
+              className="min-h-[34px] px-2.5 py-1 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium flex items-center gap-1.5 cursor-pointer"
+            >
+              <Pencil className="w-3.5 h-3.5" />
+              <span>{showEditDeviceMeta ? 'Zamknij dane' : 'Nazwa i opis'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onDuplicateDevice(activeDevice.id)}
+              className="min-h-[34px] px-2.5 py-1 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium flex items-center gap-1.5 cursor-pointer"
+            >
+              <Copy className="w-3.5 h-3.5" />
+              <span>Duplikuj pilota</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleExportOne(activeDevice.id)}
+              className="min-h-[34px] px-2.5 py-1 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium flex items-center gap-1.5 cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Eksportuj JSON</span>
+            </button>
+            {appMode === 'pilot' && devices.length > 1 && (
+              <>
                 <button
                   type="button"
-                  onClick={() => {
-                    onResetDevice(activeDevice.id);
-                    setConfirmResetId(null);
-                  }}
-                  className="px-2 py-0.5 rounded-lg bg-red-600 text-white font-semibold cursor-pointer"
+                  disabled={activeDeviceIndex <= 0}
+                  onClick={() => onReorderDevices(activeDeviceIndex, activeDeviceIndex - 1)}
+                  title="Przesuń pilota wcześniej"
+                  aria-label="Przesuń pilota wcześniej"
+                  className="min-w-[34px] min-h-[34px] flex items-center justify-center rounded-xl bg-zinc-800 hover:bg-zinc-700 disabled:opacity-35 text-zinc-200 cursor-pointer"
                 >
-                  Tak
+                  <ArrowLeft className="w-3.5 h-3.5" />
                 </button>
                 <button
                   type="button"
-                  onClick={() => setConfirmResetId(null)}
-                  className="px-2 py-0.5 rounded-lg bg-zinc-800 text-zinc-200 cursor-pointer"
+                  disabled={activeDeviceIndex < 0 || activeDeviceIndex >= devices.length - 1}
+                  onClick={() => onReorderDevices(activeDeviceIndex, activeDeviceIndex + 1)}
+                  title="Przesuń pilota później"
+                  aria-label="Przesuń pilota później"
+                  className="min-w-[34px] min-h-[34px] flex items-center justify-center rounded-xl bg-zinc-800 hover:bg-zinc-700 disabled:opacity-35 text-zinc-200 cursor-pointer"
                 >
-                  Nie
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </>
+            )}
+            {isPresetDevice(activeDevice.id) &&
+              (confirmResetId === activeDevice.id ? (
+                <div className="flex items-center gap-1.5 bg-red-950/70 border border-red-700/60 px-2.5 py-1 rounded-xl text-xs">
+                  <span className="text-red-200">Przywrócić domyślne?</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onResetDevice(activeDevice.id);
+                      setConfirmResetId(null);
+                    }}
+                    className="px-2 py-0.5 rounded-lg bg-red-600 text-white font-semibold cursor-pointer"
+                  >
+                    Tak
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmResetId(null)}
+                    className="px-2 py-0.5 rounded-lg bg-zinc-800 text-zinc-200 cursor-pointer"
+                  >
+                    Nie
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmResetId(activeDevice.id)}
+                  className="min-h-[34px] px-2.5 py-1 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium flex items-center gap-1.5 cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Resetuj układ</span>
+                </button>
+              ))}
+          </div>
+
+          {showEditDeviceMeta && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!metaName.trim()) return;
+                onUpdateDevice(activeDevice.id, {
+                  name: metaName.trim(),
+                  brand: metaBrand.trim() || 'Własne IR',
+                  room: metaRoom.trim() || 'Dom',
+                  category: metaCategory,
+                });
+                setShowEditDeviceMeta(false);
+                setActionNotice(`Zapisano dane pilota „${metaName.trim()}”.`);
+              }}
+              className="p-3 rounded-2xl bg-zinc-950 border border-zinc-800 space-y-2"
+            >
+              <input
+                type="text"
+                required
+                placeholder="Nazwa pilota"
+                value={metaName}
+                onChange={(e) => setMetaName(e.target.value)}
+                className="w-full min-h-[38px] px-3 text-xs bg-zinc-900 border border-zinc-700 rounded-lg text-white focus:outline-none focus:border-orange-500"
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  placeholder="Marka / opis"
+                  value={metaBrand}
+                  onChange={(e) => setMetaBrand(e.target.value)}
+                  className="min-h-[38px] px-3 text-xs bg-zinc-900 border border-zinc-700 rounded-lg text-white focus:outline-none focus:border-orange-500"
+                />
+                <input
+                  type="text"
+                  list="ir-room-options"
+                  placeholder="Pokój"
+                  value={metaRoom}
+                  onChange={(e) => setMetaRoom(e.target.value)}
+                  className="min-h-[38px] px-3 text-xs bg-zinc-900 border border-zinc-700 rounded-lg text-white focus:outline-none focus:border-orange-500"
+                />
+              </div>
+              <div className="flex items-center gap-2">
+                <select
+                  value={metaCategory}
+                  onChange={(e) => setMetaCategory(e.target.value as DeviceCategory)}
+                  className="flex-1 min-h-[38px] px-2.5 text-xs bg-zinc-900 border border-zinc-700 rounded-lg text-white"
+                >
+                  <option value="tv">Telewizor</option>
+                  <option value="audio">Audio / Hi-Fi</option>
+                  <option value="stb">Dekoder TV</option>
+                  <option value="ac">Klimatyzacja</option>
+                  <option value="custom">Inne</option>
+                </select>
+                <button
+                  type="submit"
+                  className="min-h-[38px] px-4 text-xs font-semibold text-white bg-orange-600 hover:bg-orange-700 rounded-lg cursor-pointer"
+                >
+                  Zapisz
                 </button>
               </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setConfirmResetId(activeDevice.id)}
-                className="min-h-[34px] px-2.5 py-1 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium flex items-center gap-1.5 cursor-pointer"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>Resetuj układ</span>
-              </button>
-            ))}
+            </form>
+          )}
         </div>
       )}
 
@@ -415,7 +839,7 @@ export function RemoteView({
                     : 'Najedź na przycisk, aby podejrzeć przypisany kod.')}
               </span>
             )}
-            {connection.mode === 'hardware' && (
+            {activeRoomConnection.mode === 'hardware' && (
               <button
                 type="button"
                 onClick={() => beginHardwareListen(false)}
@@ -425,31 +849,6 @@ export function RemoteView({
               </button>
             )}
           </div>
-
-          {connection.mode === 'preview' && (
-            <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-zinc-800/80">
-              <span className="text-[10px] text-zinc-500">Testowy odbiór:</span>
-              {SAMPLE_CAPTURED_FRAMES.map((sample) => (
-                <button
-                  key={sample.code}
-                  type="button"
-                  onClick={() => {
-                    setCaptured({
-                      protocol: sample.protocol,
-                      code: sample.code,
-                      bits: sample.bits,
-                      raw: sample.raw,
-                    });
-                    setListening(false);
-                    setLearnNotice('Kliknij przycisk poniżej, aby nadpisać jego kod.');
-                  }}
-                  className="px-2 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-[10px] font-medium text-zinc-200 cursor-pointer"
-                >
-                  {sample.name}
-                </button>
-              ))}
-            </div>
-          )}
         </div>
       )}
     </>
@@ -458,67 +857,235 @@ export function RemoteView({
   const selectedButton =
     activeDevice.buttons.find((b) => b.id === selectedButtonId) ?? activeDevice.buttons[0] ?? null;
 
-  const triggerSend = async (btn: RemoteButton | undefined) => {
+  const triggerSend = async (btn: RemoteButton | undefined, targetDeviceOverride?: RemoteDevice) => {
     if (!btn) return;
-    setSelectedButtonId(btn.id);
+    const dev = targetDeviceOverride ?? activeDevice;
+    if (!targetDeviceOverride) {
+      setSelectedButtonId(btn.id);
+    }
+    setActionNotice(null);
+
+    if (btn.role === 'macro') {
+      const macro = macros.find((m) => m.id === btn.macroId);
+      if (!macro) {
+        setActionNotice('Ten przycisk nie ma przypisanego makra — otwórz Edytuj i wybierz makro.');
+        return;
+      }
+      setTxFlash(true);
+      window.setTimeout(() => setTxFlash(false), 180);
+      setActionNotice(`Uruchomiono makro: ${macro.name}`);
+      await onRunMacro(macro);
+      return;
+    }
+
+    if (btn.role === 'timer_cancel') {
+      const targetConn = resolveRoomConnection(connection, roomConfigs, dev.room);
+      hapticSend(hapticsEnabled);
+      setTxFlash(true);
+      window.setTimeout(() => setTxFlash(false), 180);
+      const res = await cancelEspTimer(targetConn, apConfig.apIp);
+      if (res.resolvedUrl && !targetConn.strictEndpoint) onResolvedEndpoint?.(res.resolvedUrl);
+      setTimerSync({ status: { active: false, remainingSec: 0 }, seq: Date.now() });
+      setActionNotice(
+        res.ok
+          ? 'Anulowano timer uśpienia.'
+          : 'Zatrzymano timer lokalnie (brak połączenia z ESP8266).'
+      );
+      return;
+    }
+
+    if (btn.role === 'timer') {
+      const minutes = Math.max(1, Math.round(btn.timerMinutes ?? 30));
+      const targetBtn =
+        dev.buttons.find((b) => b.id === btn.timerTargetButtonId) ??
+        dev.buttons.find((b) => b.role === 'power') ??
+        dev.buttons.find(
+          (b) =>
+            b.role !== 'spacer' &&
+            b.role !== 'macro' &&
+            b.role !== 'timer' &&
+            b.role !== 'timer_cancel'
+        );
+      if (!targetBtn) {
+        setActionNotice('Brak przycisku docelowego dla timera.');
+        return;
+      }
+      const isSec = btn.timerTargetPart === 'secondary' && !!targetBtn.secondarySignal;
+      const sig = isSec ? targetBtn.secondarySignal! : targetBtn.signal;
+      const targetLabel =
+        targetBtn.role === 'dual'
+          ? `${targetBtn.label} ${isSec ? targetBtn.secondaryLabel || '-' : targetBtn.primaryLabel || '+'}`
+          : targetBtn.label;
+      const targetConn = resolveRoomConnection(connection, roomConfigs, dev.room);
+      hapticSend(hapticsEnabled);
+      setTxFlash(true);
+      window.setTimeout(() => setTxFlash(false), 180);
+      const res = await setEspTimer(
+        targetConn,
+        minutes * 60,
+        `${dev.name}: ${targetLabel}`,
+        sig,
+        apConfig.apIp
+      );
+      if (res.resolvedUrl && !targetConn.strictEndpoint) onResolvedEndpoint?.(res.resolvedUrl);
+      if (res.ok && res.status) {
+        setTimerSync({ status: res.status, seq: Date.now() });
+        setActionNotice(`Timer ustawiony na ${minutes} min → ${targetLabel}`);
+      } else {
+        setActionNotice(res.error ?? 'Nie udało się ustawić timera na ESP8266.');
+      }
+      return;
+    }
+
     setTxFlash(true);
     window.setTimeout(() => setTxFlash(false), 180);
 
-    if (activeDevice.category === 'ac' && activeDevice.acState) {
-      const ac = activeDevice.acState;
-      if (btn.role === 'power') onUpdateAcState(activeDevice.id, { power: !ac.power });
+    if (dev.category === 'ac' && dev.acState) {
+      const ac = dev.acState;
+      if (btn.role === 'power') onUpdateAcState(dev.id, { power: !ac.power });
       if (btn.role === 'temp_up')
-        onUpdateAcState(activeDevice.id, { temp: Math.min(30, ac.temp + 1) });
+        onUpdateAcState(dev.id, { temp: Math.min(30, ac.temp + 1) });
       if (btn.role === 'temp_down')
-        onUpdateAcState(activeDevice.id, { temp: Math.max(16, ac.temp - 1) });
+        onUpdateAcState(dev.id, { temp: Math.max(16, ac.temp - 1) });
       if (btn.role === 'mode') {
         const idx = AC_MODES.indexOf(ac.mode);
-        onUpdateAcState(activeDevice.id, { mode: AC_MODES[(idx + 1) % AC_MODES.length] });
+        onUpdateAcState(dev.id, { mode: AC_MODES[(idx + 1) % AC_MODES.length] });
       }
       if (btn.role === 'fan') {
         const idx = AC_FANS.indexOf(ac.fan);
-        onUpdateAcState(activeDevice.id, { fan: AC_FANS[(idx + 1) % AC_FANS.length] });
+        onUpdateAcState(dev.id, { fan: AC_FANS[(idx + 1) % AC_FANS.length] });
       }
-      if (btn.role === 'swing') onUpdateAcState(activeDevice.id, { swing: !ac.swing });
+      if (btn.role === 'swing') onUpdateAcState(dev.id, { swing: !ac.swing });
     }
 
-    await onSendButton(activeDevice, btn);
+    await onSendButton(dev, btn);
   };
+  triggerSendRef.current = triggerSend;
+
+  const renderQuickBar = () => {
+    if (resolvedFavorites.length === 0) return null;
+    return (
+      <div className="w-full flex items-center gap-2 overflow-x-auto pb-1">
+        <span className="shrink-0 inline-flex items-center gap-1 text-[11px] font-semibold text-amber-600 dark:text-amber-400 px-1">
+          <Star className="w-3.5 h-3.5 fill-amber-400" />
+          <span>Ulubione</span>
+        </span>
+        {resolvedFavorites.map(({ fav, device, label, sendBtn }) => (
+          <div key={fav.id} className="shrink-0 flex items-center">
+            <button
+              type="button"
+              onClick={() => void triggerSend(sendBtn, device)}
+              className={`min-h-[36px] px-3 py-1 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-amber-400 dark:hover:border-amber-500 text-left transition-colors cursor-pointer ${
+                editMode && !editLocked ? 'rounded-l-xl border-r-0' : 'rounded-xl'
+              }`}
+            >
+              <div className="text-[11px] font-semibold text-zinc-900 dark:text-zinc-100 leading-tight whitespace-nowrap">
+                {label}
+              </div>
+              <div className="text-[9.5px] text-zinc-500 dark:text-zinc-400 leading-tight whitespace-nowrap">
+                {device.name}
+              </div>
+            </button>
+            {editMode && !editLocked && (
+              <button
+                type="button"
+                onClick={() => onToggleFavorite(fav.deviceId, fav.buttonId, fav.part)}
+                aria-label={`Usuń ${label} z ulubionych`}
+                className="min-h-[36px] px-1.5 rounded-r-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-400 hover:text-red-600 cursor-pointer flex items-center"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+    );
+  };
+
+  const handlePinMacro = (macro: IRMacro) => {
+    const btn: RemoteButton = {
+      id: `macbtn-${Date.now()}`,
+      label: macro.name,
+      role: 'macro',
+      width: 'half',
+      height: 'normal',
+      color: 'violet',
+      macroId: macro.id,
+      signal: { protocol: 'NEC', code: '0x0', bits: 0 },
+    };
+    onAddButton(activeDevice.id, btn);
+    setSelectedButtonId(btn.id);
+    setActionNotice(`Dodano przycisk makra „${macro.name}” na pilocie.`);
+  };
+
+  const handlePinTimer = (
+    minutes: number,
+    targetButtonId?: string,
+    targetPart?: 'primary' | 'secondary'
+  ) => {
+    const btn: RemoteButton = {
+      id: `tmrbtn-${Date.now()}`,
+      label: `Sen ${minutes} min`,
+      role: 'timer',
+      width: 'half',
+      height: 'normal',
+      color: 'blue',
+      timerMinutes: minutes,
+      timerTargetButtonId: targetButtonId,
+      timerTargetPart: targetPart,
+      signal: { protocol: 'NEC', code: '0x0', bits: 0 },
+    };
+    onAddButton(activeDevice.id, btn);
+    setSelectedButtonId(btn.id);
+    setActionNotice(`Dodano przycisk timera „Sen ${minutes} min” na pilocie.`);
+  };
+
+  const handlePinTimerCancel = () => {
+    const btn: RemoteButton = {
+      id: `tmrcancel-${Date.now()}`,
+      label: 'Anuluj sen',
+      role: 'timer_cancel',
+      width: 'half',
+      height: 'normal',
+      color: 'red',
+      signal: { protocol: 'NEC', code: '0x0', bits: 0 },
+    };
+    onAddButton(activeDevice.id, btn);
+    setSelectedButtonId(btn.id);
+    setActionNotice('Dodano przycisk „Anuluj sen” na pilocie.');
+  };
+
+  const filteredDevices = (() => {
+    const q = deviceQuery.trim().toLowerCase();
+    return devices.filter((d) => {
+      if (selectedRoom !== 'ALL' && d.room.trim() !== selectedRoom) return false;
+      if (!q) return true;
+      return (
+        d.name.toLowerCase().includes(q) ||
+        d.brand.toLowerCase().includes(q) ||
+        d.room.toLowerCase().includes(q)
+      );
+    });
+  })();
+
+  const selectedTemplate =
+    REMOTE_TEMPLATES.find((t) => t.id === newDevTemplateId) ?? REMOTE_TEMPLATES[0];
 
   const handleCreateDevice = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newDevName.trim()) return;
     const id = `dev-${Date.now()}`;
-    const resolvedCategory: DeviceCategory =
-      newDevCategory === 'hifi_4col' ? 'audio' : newDevCategory;
-    const baseButtons: RemoteButton[] =
-      newDevCategory === 'hifi_4col'
-        ? createPioneerButtons(id)
-        : newDevCategory === 'ac'
-          ? [
-              { id: `${id}-pwr`, label: 'Zasilanie', role: 'power', signal: { protocol: 'NEC', code: '0xB24D9F60', bits: 32 } },
-              { id: `${id}-tp`, label: 'Temp +', role: 'temp_up', signal: { protocol: 'NEC', code: '0xB24D7F80', bits: 32 } },
-              { id: `${id}-tm`, label: 'Temp -', role: 'temp_down', signal: { protocol: 'NEC', code: '0xB24D5FA0', bits: 32 } },
-              { id: `${id}-mode`, label: 'Tryb', role: 'mode', signal: { protocol: 'NEC', code: '0xB24D1FE0', bits: 32 } },
-              { id: `${id}-fan`, label: 'Wentylator', role: 'fan', signal: { protocol: 'NEC', code: '0xB24DBF40', bits: 32 } },
-              { id: `${id}-sw`, label: 'Żaluzje', role: 'swing', signal: { protocol: 'NEC', code: '0xB24D6B94', bits: 32 } },
-            ]
-          : [
-              { id: `${id}-pwr`, label: 'Zasilanie', role: 'power', signal: { protocol: 'NEC', code: '0x20DF10EF', bits: 32 } },
-              { id: `${id}-mute`, label: 'Wycisz', role: 'mute', signal: { protocol: 'NEC', code: '0x20DF906F', bits: 32 } },
-              { id: `${id}-volp`, label: 'Głośność +', role: 'vol_up', signal: { protocol: 'NEC', code: '0x20DF40BF', bits: 32 } },
-              { id: `${id}-volm`, label: 'Głośność -', role: 'vol_down', signal: { protocol: 'NEC', code: '0x20DFC03F', bits: 32 } },
-            ];
+    const tpl = selectedTemplate;
+    const baseButtons = tpl.buildButtons(id);
 
     const created: RemoteDevice = {
       id,
-      name: newDevName.trim(),
-      brand: newDevBrand.trim() || 'Własne IR',
+      name: newDevName.trim() || tpl.defaultName,
+      brand: newDevBrand.trim() || tpl.brand,
       room: newDevRoom.trim() || 'Dom',
-      category: resolvedCategory,
+      category: tpl.category,
       buttons: baseButtons,
       acState:
-        resolvedCategory === 'ac'
+        tpl.category === 'ac'
           ? { power: true, temp: 22, mode: 'Chłodzenie', fan: 'Auto', swing: false }
           : undefined,
     };
@@ -528,6 +1095,7 @@ export function RemoteView({
     setNewDevName('');
     setNewDevBrand('');
     setShowAddDevice(false);
+    setActionNotice(`Dodano pilota „${created.name}” z szablonu.`);
   };
 
   const handleCreateButton = (e: React.FormEvent) => {
@@ -552,7 +1120,7 @@ export function RemoteView({
   };
 
   const handleExportHtml = () => {
-    const html = exportStandaloneHtml(devices, apConfig);
+    const html = exportStandaloneHtml(devices, apConfig, macros);
     const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -566,9 +1134,49 @@ export function RemoteView({
     const lastLog = logs[0] ?? null;
     return (
       <div className="max-w-[420px] mx-auto space-y-4">
+        {/* Filtry pokoi i zarządzanie ESP8266 */}
+        <datalist id="ir-room-options">
+          {rooms.map((room) => (
+            <option key={room} value={room} />
+          ))}
+        </datalist>
+        {(rooms.length >= 2 || !editLocked) && (
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            {rooms.length >= 2 &&
+              ['ALL', ...rooms].map((room) => {
+                const active = selectedRoom === room;
+                return (
+                  <button
+                    key={room}
+                    type="button"
+                    onClick={() => setSelectedRoom(room)}
+                    className={`min-h-[32px] px-2.5 py-1 rounded-lg text-[11px] font-medium whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                      active
+                        ? 'bg-orange-600 text-white'
+                        : 'bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800'
+                    }`}
+                  >
+                    {room === 'ALL' ? 'Wszystkie' : room}
+                  </button>
+                );
+              })}
+            {!editLocked && (
+              <button
+                type="button"
+                onClick={() => setIsRoomModalOpen(true)}
+                title="Edytuj pomieszczenia i adresy ESP8266"
+                className="min-h-[32px] px-2.5 py-1 rounded-lg text-[11px] font-medium whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-800 hover:border-orange-500 transition-colors ml-auto"
+              >
+                <DoorOpen className="w-3.5 h-3.5 text-orange-600" />
+                <span>Pokoje</span>
+              </button>
+            )}
+          </div>
+        )}
+
         {/* Pasek wyboru urządzenia + dodawanie nowego */}
         <div className="flex items-center gap-2 overflow-x-auto pb-1">
-          {devices.map((dev) => {
+          {filteredDevices.map((dev) => {
             const isActive = dev.id === activeDevice.id;
             return (
               <button
@@ -580,63 +1188,108 @@ export function RemoteView({
                 }}
                 className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   isActive
-                    ? 'bg-zinc-900 text-white'
-                    : 'bg-white text-zinc-700 border border-zinc-200 hover:bg-zinc-50'
+                    ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900'
+                    : 'bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800'
                 }`}
               >
                 {dev.name}
               </button>
             );
           })}
-          <button
-            type="button"
-            onClick={() => setShowAddDevice((v) => !v)}
-            className="min-h-[40px] px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 bg-white text-orange-600 border border-zinc-200 hover:bg-orange-50 flex items-center gap-1 cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>{showAddDevice ? 'Anuluj' : 'Dodaj'}</span>
-          </button>
+          {!editLocked && (
+            <>
+              <input
+                ref={importInputRef}
+                type="file"
+                accept="application/json,.json,.ir,text/plain"
+                onChange={handleImportFileChange}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={() => setShowAddDevice((v) => !v)}
+                className="min-h-[40px] px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 bg-white dark:bg-zinc-900 text-orange-600 border border-zinc-200 dark:border-zinc-800 hover:bg-orange-50 dark:hover:bg-zinc-800 flex items-center gap-1 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>{showAddDevice ? 'Anuluj' : 'Dodaj'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => importInputRef.current?.click()}
+                aria-label="Importuj pilota z pliku JSON lub Flipper .ir"
+                title="Importuj pilota z pliku JSON lub Flipper .ir"
+                className="min-h-[40px] px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800 flex items-center gap-1 cursor-pointer"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>Import</span>
+              </button>
+              <button
+                type="button"
+                onClick={onOpenDatabaseBrowser}
+                aria-label="Pobierz pilota z bazy online Flipper / GitHub"
+                title="Pobierz pilota z bazy online (Flipper-IRDB / GitHub)"
+                className="min-h-[40px] px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 bg-white dark:bg-zinc-900 text-orange-600 border border-zinc-200 dark:border-zinc-800 hover:bg-orange-50 dark:hover:bg-zinc-800 flex items-center gap-1 cursor-pointer"
+              >
+                <Database className="w-3.5 h-3.5" />
+                <span>Baza</span>
+              </button>
+            </>
+          )}
         </div>
 
-        {showAddDevice && (
+        {renderQuickBar()}
+
+        {showAddDevice && !editLocked && (
           <form
             onSubmit={handleCreateDevice}
-            className="bg-white border border-zinc-200 rounded-2xl p-4 space-y-3"
+            className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 space-y-3"
           >
-            <div className="text-sm font-semibold text-zinc-900">Nowy pilot</div>
+            <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Nowy pilot (z szablonu)</div>
+            <select
+              value={newDevTemplateId}
+              onChange={(e) => {
+                const nextId = e.target.value;
+                setNewDevTemplateId(nextId);
+                const tpl = REMOTE_TEMPLATES.find((t) => t.id === nextId);
+                if (tpl && !newDevName.trim()) setNewDevName(tpl.defaultName);
+                if (tpl) setNewDevBrand(tpl.brand);
+              }}
+              className="w-full min-h-[44px] px-2.5 py-2 text-sm border border-zinc-300 dark:border-zinc-700 rounded-xl bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-orange-600"
+            >
+              {REMOTE_TEMPLATES.map((tpl) => (
+                <option key={tpl.id} value={tpl.id}>
+                  {tpl.label}
+                </option>
+              ))}
+            </select>
+            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 -mt-1">{selectedTemplate.description}</p>
             <input
               type="text"
-              required
-              placeholder="Nazwa (np. Telewizor)"
+              placeholder={selectedTemplate.defaultName}
               value={newDevName}
               onChange={(e) => setNewDevName(e.target.value)}
-              className="w-full min-h-[44px] px-3 py-2 text-sm border border-zinc-300 rounded-xl focus:outline-none focus:border-orange-600"
+              className="w-full min-h-[44px] px-3 py-2 text-sm border border-zinc-300 dark:border-zinc-700 rounded-xl bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-orange-600"
             />
             <div className="grid grid-cols-2 gap-2">
-              <select
-                value={newDevCategory}
-                onChange={(e) =>
-                  setNewDevCategory(e.target.value as DeviceCategory | 'hifi_4col')
-                }
-                className="min-h-[44px] px-2.5 py-2 text-sm border border-zinc-300 rounded-xl bg-white focus:outline-none focus:border-orange-600"
-              >
-                <option value="tv">Telewizor / Dekoder</option>
-                <option value="hifi_4col">Wieża Hi-Fi (4 kolumny)</option>
-                <option value="ac">Klimatyzacja</option>
-                <option value="audio">Audio / Soundbar</option>
-                <option value="custom">Inne urządzenie</option>
-              </select>
               <input
                 type="text"
                 placeholder="Marka"
                 value={newDevBrand}
                 onChange={(e) => setNewDevBrand(e.target.value)}
-                className="min-h-[44px] px-3 py-2 text-sm border border-zinc-300 rounded-xl focus:outline-none focus:border-orange-600"
+                className="min-h-[44px] px-3 py-2 text-sm border border-zinc-300 dark:border-zinc-700 rounded-xl bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-orange-600"
+              />
+              <input
+                type="text"
+                list="ir-room-options"
+                placeholder="Pokój"
+                value={newDevRoom}
+                onChange={(e) => setNewDevRoom(e.target.value)}
+                className="min-h-[44px] px-3 py-2 text-sm border border-zinc-300 dark:border-zinc-700 rounded-xl bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-orange-600"
               />
             </div>
             <button
               type="submit"
-              className="w-full min-h-[44px] py-2 text-sm font-semibold text-white bg-zinc-900 hover:bg-zinc-800 rounded-xl cursor-pointer"
+              className="w-full min-h-[44px] py-2 text-sm font-semibold text-white bg-zinc-900 dark:bg-orange-600 hover:bg-zinc-800 dark:hover:bg-orange-500 rounded-xl cursor-pointer"
             >
               Utwórz pilota
             </button>
@@ -666,25 +1319,34 @@ export function RemoteView({
 
           <RemoteButtonGrid
             buttons={activeDevice.buttons}
-            editMode={editMode}
+            editMode={editMode && !editLocked}
             selectedButtonId={selectedButton?.id ?? ''}
             onSelectButton={setSelectedButtonId}
-            onPressButton={triggerSend}
+            onPressButton={(btn) => void triggerSend(btn)}
             onReorderButtons={(from, to) => onReorderButtons(activeDevice.id, from, to)}
             onUpdateButton={(btn) => onUpdateButton(activeDevice.id, btn)}
             onDeleteButton={(btnId) => onDeleteButton(activeDevice.id, btnId)}
             onAddButton={(btn) => onAddButton(activeDevice.id, btn)}
-            learnMode={learnMode}
+            learnMode={learnMode && !editLocked}
             hasCapturedSignal={!!captured}
             onLearnClick={handleLearnButtonClick}
             onHoverSignal={setHoveredInfo}
             lastAssignedKey={lastAssignedKey}
+            macros={macros}
+            isFavorite={isDeviceFavorite}
+            onToggleFavorite={(btnId, part) => onToggleFavorite(activeDevice.id, btnId, part)}
           />
         </div>
 
+        {actionNotice && !editMode && (
+          <div className="bg-zinc-900 dark:bg-zinc-800 text-zinc-100 rounded-2xl px-4 py-2.5 text-xs">
+            {actionNotice}
+          </div>
+        )}
+
         {lastLog && !editMode && (
-          <div className="bg-white border border-zinc-200 rounded-2xl px-4 py-3 text-xs flex items-center justify-between gap-2">
-            <span className="text-zinc-700 truncate">
+          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl px-4 py-3 text-xs flex items-center justify-between gap-2">
+            <span className="text-zinc-700 dark:text-zinc-300 truncate">
               {lastLog.buttonLabel} · {lastLog.note}
             </span>
             <span className="font-mono text-orange-600 shrink-0">{lastLog.signal.code}</span>
@@ -700,9 +1362,24 @@ export function RemoteView({
           onRunMacro={onRunMacro}
           runningMacroId={runningMacroId}
           onStopMacro={onStopMacro}
+          connection={activeRoomConnection}
+          apIpFallback={apConfig.apIp}
+          onResolvedEndpoint={activeRoomConnection.strictEndpoint ? undefined : onResolvedEndpoint}
+          onPinMacro={handlePinMacro}
+          onPinTimer={handlePinTimer}
+          onPinTimerCancel={handlePinTimerCancel}
+          timerSync={timerSync}
+        />
+
+        <RoomManagerModal
+          isOpen={isRoomModalOpen}
+          onClose={() => setIsRoomModalOpen(false)}
+          roomConfigs={roomConfigs}
+          devices={devices}
           connection={connection}
           apIpFallback={apConfig.apIp}
-          onResolvedEndpoint={onResolvedEndpoint}
+          onSaveRoom={onSaveRoom}
+          onDeleteRoom={onDeleteRoom}
         />
       </div>
     );
@@ -712,128 +1389,296 @@ export function RemoteView({
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
       {/* Kolumna lewa: Lista urządzeń i skróty */}
       <aside className="lg:col-span-3 space-y-5">
-        <div className="bg-white border border-zinc-200 rounded-2xl p-5">
-          <div className="flex items-center justify-between gap-2 mb-4">
-            <h2 className="font-display text-base font-semibold text-zinc-900">Urządzenia</h2>
-            <button
-              type="button"
-              onClick={() => setShowAddDevice((v) => !v)}
-              className="min-h-[40px] px-3 py-1.5 text-xs font-semibold text-zinc-800 bg-zinc-100 hover:bg-zinc-200 rounded-lg whitespace-nowrap cursor-pointer"
-            >
-              {showAddDevice ? 'Anuluj' : 'Dodaj nowe'}
-            </button>
+        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5">
+          <input
+            ref={importInputRef}
+            type="file"
+            accept="application/json,.json,.ir,text/plain"
+            onChange={handleImportFileChange}
+            className="hidden"
+          />
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <h2 className="font-display text-base font-semibold text-zinc-900 dark:text-zinc-100">Urządzenia</h2>
+            {!editLocked && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={onOpenDatabaseBrowser}
+                  title="Przeglądaj bazy pilotów online (Flipper-IRDB / GitHub)"
+                  className="min-h-[38px] px-2.5 py-1.5 text-xs font-semibold text-white bg-orange-600 hover:bg-orange-500 rounded-lg flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                >
+                  <Database className="w-3.5 h-3.5" />
+                  <span>Baza</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => importInputRef.current?.click()}
+                  title="Importuj pilota IR z pliku JSON lub Flipper .ir"
+                  className="min-h-[38px] px-2.5 py-1.5 text-xs font-semibold text-zinc-700 dark:text-zinc-200 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800 rounded-lg flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Importuj</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowAddDevice((v) => !v)}
+                  className="min-h-[38px] px-3 py-1.5 text-xs font-semibold text-zinc-800 dark:text-zinc-100 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 rounded-lg whitespace-nowrap cursor-pointer"
+                >
+                  {showAddDevice ? 'Anuluj' : 'Dodaj nowe'}
+                </button>
+              </div>
+            )}
           </div>
 
-          {showAddDevice && (
-            <form onSubmit={handleCreateDevice} className="mb-4 pb-4 border-b border-zinc-100 space-y-3">
+          {transferNotice && (
+            <div
+              className={`mb-3 px-3 py-2 rounded-xl border text-xs ${
+                transferNotice.ok
+                  ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200'
+                  : 'bg-red-50 dark:bg-red-950/60 border-red-200 dark:border-red-800 text-red-900 dark:text-red-200'
+              }`}
+            >
+              {transferNotice.text}
+            </div>
+          )}
+
+          {showAddDevice && !editLocked && (
+            <form onSubmit={handleCreateDevice} className="mb-4 pb-4 border-b border-zinc-100 dark:border-zinc-800 space-y-3">
+              <select
+                value={newDevTemplateId}
+                onChange={(e) => {
+                  const nextId = e.target.value;
+                  setNewDevTemplateId(nextId);
+                  const tpl = REMOTE_TEMPLATES.find((t) => t.id === nextId);
+                  if (tpl && !newDevName.trim()) setNewDevName(tpl.defaultName);
+                  if (tpl) setNewDevBrand(tpl.brand);
+                }}
+                className="w-full min-h-[44px] px-2.5 py-2 text-sm border border-zinc-300 dark:border-zinc-700 rounded-xl bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-orange-600"
+              >
+                {REMOTE_TEMPLATES.map((tpl) => (
+                  <option key={tpl.id} value={tpl.id}>
+                    {tpl.label}
+                  </option>
+                ))}
+              </select>
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 -mt-1">{selectedTemplate.description}</p>
               <input
                 type="text"
-                required
-                placeholder="Nazwa (np. Telewizor)"
+                placeholder={selectedTemplate.defaultName}
                 value={newDevName}
                 onChange={(e) => setNewDevName(e.target.value)}
-                className="w-full min-h-[44px] px-3 py-2 text-sm border border-zinc-300 rounded-xl focus:outline-none focus:border-orange-600"
-              />
-              <input
-                type="text"
-                placeholder="Marka / Protokół"
-                value={newDevBrand}
-                onChange={(e) => setNewDevBrand(e.target.value)}
-                className="w-full min-h-[44px] px-3 py-2 text-sm border border-zinc-300 rounded-xl focus:outline-none focus:border-orange-600"
+                className="w-full min-h-[44px] px-3 py-2 text-sm border border-zinc-300 dark:border-zinc-700 rounded-xl bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-orange-600"
               />
               <div className="grid grid-cols-2 gap-2">
-                <select
-                  value={newDevCategory}
-                  onChange={(e) => setNewDevCategory(e.target.value as DeviceCategory | 'hifi_4col')}
-                  className="min-h-[44px] px-2.5 py-2 text-sm border border-zinc-300 rounded-xl bg-white focus:outline-none focus:border-orange-600"
-                >
-                  <option value="tv">Telewizor / Dekoder</option>
-                  <option value="hifi_4col">Wieża Hi-Fi (4 kolumny)</option>
-                  <option value="ac">Klimatyzacja</option>
-                  <option value="audio">Audio / Soundbar</option>
-                  <option value="custom">Inne urządzenie</option>
-                </select>
                 <input
                   type="text"
+                  placeholder="Marka / Protokół"
+                  value={newDevBrand}
+                  onChange={(e) => setNewDevBrand(e.target.value)}
+                  className="min-h-[44px] px-3 py-2 text-sm border border-zinc-300 dark:border-zinc-700 rounded-xl bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-orange-600"
+                />
+                <input
+                  type="text"
+                  list="ir-room-options"
                   placeholder="Pokój"
                   value={newDevRoom}
                   onChange={(e) => setNewDevRoom(e.target.value)}
-                  className="min-h-[44px] px-3 py-2 text-sm border border-zinc-300 rounded-xl focus:outline-none focus:border-orange-600"
+                  className="min-h-[44px] px-3 py-2 text-sm border border-zinc-300 dark:border-zinc-700 rounded-xl bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-orange-600"
                 />
               </div>
               <button
                 type="submit"
-                className="w-full min-h-[44px] py-2 text-sm font-semibold text-white bg-zinc-900 hover:bg-zinc-800 rounded-xl cursor-pointer"
+                className="w-full min-h-[44px] py-2 text-sm font-semibold text-white bg-zinc-900 dark:bg-orange-600 hover:bg-zinc-800 dark:hover:bg-orange-500 rounded-xl cursor-pointer"
               >
                 Utwórz pilota
               </button>
             </form>
           )}
 
-          <div className="divide-y divide-zinc-100">
-            {devices.map((dev) => {
-              const isActive = dev.id === activeDevice.id;
-              return (
-                <div key={dev.id} className="py-1.5 flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onSelectDevice(dev.id);
-                      setSelectedButtonId(dev.buttons[0]?.id ?? '');
-                    }}
-                    className={`flex-1 min-h-[48px] px-3 py-2 text-left rounded-xl transition-colors cursor-pointer ${
-                      isActive
-                        ? 'bg-zinc-900 text-white'
-                        : 'text-zinc-800 hover:bg-zinc-50'
-                    }`}
-                  >
-                    <div className="text-sm font-semibold truncate">{dev.name}</div>
-                    <div
-                      className={`text-xs truncate ${
-                        isActive ? 'text-zinc-300' : 'text-zinc-500'
+          <datalist id="ir-room-options">
+            {rooms.map((room) => (
+              <option key={room} value={room} />
+            ))}
+          </datalist>
+          {(rooms.length >= 2 || !editLocked) && (
+            <div className="flex flex-wrap items-center gap-1.5 mb-3">
+              {rooms.length >= 2 &&
+                ['ALL', ...rooms].map((room) => {
+                  const active = selectedRoom === room;
+                  return (
+                    <button
+                      key={room}
+                      type="button"
+                      onClick={() => setSelectedRoom(room)}
+                      className={`min-h-[28px] px-2.5 py-0.5 rounded-lg text-[11px] font-medium cursor-pointer transition-colors ${
+                        active
+                          ? 'bg-orange-600 text-white'
+                          : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-700'
                       }`}
                     >
-                      {dev.brand} · {dev.room}
-                    </div>
-                  </button>
-                  {devices.length > 1 && (
+                      {room === 'ALL' ? 'Wszystkie' : room}
+                    </button>
+                  );
+                })}
+              {!editLocked && (
+                <button
+                  type="button"
+                  onClick={() => setIsRoomModalOpen(true)}
+                  title="Edytuj pomieszczenia i adresy ESP8266"
+                  className="min-h-[28px] px-2 py-0.5 rounded-lg text-[11px] font-medium inline-flex items-center gap-1 bg-white dark:bg-zinc-950 text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 hover:border-orange-500 cursor-pointer ml-auto"
+                >
+                  <DoorOpen className="w-3 h-3 text-orange-600" />
+                  <span>Pokoje / ESP</span>
+                </button>
+              )}
+            </div>
+          )}
+
+          {devices.length > 3 && (
+            <div className="relative mb-3">
+              <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={deviceQuery}
+                onChange={(e) => setDeviceQuery(e.target.value)}
+                placeholder="Szukaj pilota (nazwa, marka, pokój)..."
+                className="w-full min-h-[38px] pl-8 pr-3 py-1.5 text-xs border border-zinc-200 dark:border-zinc-700 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:bg-white dark:focus:bg-zinc-950 focus:outline-none focus:border-orange-600"
+              />
+            </div>
+          )}
+
+          <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
+            {filteredDevices.map((dev, filteredIdx) => {
+              const isActive = dev.id === activeDevice.id;
+              const confirming = confirmDeleteDeviceId === dev.id;
+              const canReorder = !editLocked && !deviceQuery.trim() && selectedRoom === 'ALL' && devices.length > 1;
+              return (
+                <div key={dev.id} className="py-1.5 space-y-1.5">
+                  <div className="flex items-center gap-1">
+                    {canReorder && (
+                      <div className="flex flex-col shrink-0">
+                        <button
+                          type="button"
+                          disabled={filteredIdx === 0}
+                          onClick={() => onReorderDevices(filteredIdx, filteredIdx - 1)}
+                          aria-label={`Przesuń ${dev.name} wyżej`}
+                          className="p-0.5 text-zinc-400 hover:text-zinc-900 dark:hover:text-white disabled:opacity-25 cursor-pointer"
+                        >
+                          <ArrowUp className="w-3 h-3" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={filteredIdx === devices.length - 1}
+                          onClick={() => onReorderDevices(filteredIdx, filteredIdx + 1)}
+                          aria-label={`Przesuń ${dev.name} niżej`}
+                          className="p-0.5 text-zinc-400 hover:text-zinc-900 dark:hover:text-white disabled:opacity-25 cursor-pointer"
+                        >
+                          <ArrowDown className="w-3 h-3" />
+                        </button>
+                      </div>
+                    )}
                     <button
                       type="button"
-                      onClick={() => onDeleteDevice(dev.id)}
-                      aria-label={`Usuń ${dev.name}`}
-                      className="min-w-[40px] min-h-[44px] flex items-center justify-center text-zinc-400 hover:text-red-600 rounded-lg cursor-pointer"
+                      onClick={() => {
+                        onSelectDevice(dev.id);
+                        setSelectedButtonId(dev.buttons[0]?.id ?? '');
+                        setShowEditDeviceMeta(false);
+                        setConfirmDeleteDeviceId(null);
+                      }}
+                      className={`flex-1 min-w-0 min-h-[48px] px-3 py-2 text-left rounded-xl transition-colors cursor-pointer ${
+                        isActive
+                          ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900'
+                          : 'text-zinc-800 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800/70'
+                      }`}
                     >
-                      <Trash2 className="w-4 h-4" />
+                      <div className="text-sm font-semibold truncate">{dev.name}</div>
+                      <div
+                        className={`text-xs truncate ${
+                          isActive ? 'text-zinc-300 dark:text-zinc-600' : 'text-zinc-500 dark:text-zinc-400'
+                        }`}
+                      >
+                        {dev.brand} · {dev.room}
+                      </div>
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => handleExportOne(dev.id)}
+                      aria-label={`Eksportuj ${dev.name}`}
+                      title={`Eksportuj ${dev.name} (JSON)`}
+                      className="min-w-[30px] min-h-[40px] flex items-center justify-center text-zinc-400 hover:text-zinc-900 dark:hover:text-white rounded-lg cursor-pointer shrink-0"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                    </button>
+                    {!editLocked && devices.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setConfirmDeleteDeviceId((prev) => (prev === dev.id ? null : dev.id))
+                        }
+                        aria-label={`Usuń ${dev.name}`}
+                        className="min-w-[30px] min-h-[40px] flex items-center justify-center text-zinc-400 hover:text-red-600 rounded-lg cursor-pointer shrink-0"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                  {confirming && (
+                    <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-800 text-xs">
+                      <span className="text-red-900 dark:text-red-200 truncate">Usunąć „{dev.name}”?</span>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onDeleteDevice(dev.id);
+                            setConfirmDeleteDeviceId(null);
+                          }}
+                          className="px-2.5 py-0.5 rounded-lg bg-red-600 text-white font-semibold cursor-pointer"
+                        >
+                          Tak
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteDeviceId(null)}
+                          className="px-2.5 py-0.5 rounded-lg bg-white dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 cursor-pointer"
+                        >
+                          Nie
+                        </button>
+                      </div>
+                    </div>
                   )}
                 </div>
               );
             })}
+            {filteredDevices.length === 0 && (
+              <div className="py-4 text-center text-xs text-zinc-500 dark:text-zinc-400">
+                Brak pilotów pasujących do filtra.
+              </div>
+            )}
           </div>
         </div>
 
-        <div className="bg-white border border-zinc-200 rounded-2xl p-5 space-y-3">
-          <h3 className="font-display text-sm font-semibold text-zinc-900">
+        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 space-y-3">
+          <h3 className="font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100">
             Cel transmisji ESP8266
           </h3>
-          <div className="text-xs text-zinc-600 space-y-1.5">
+          <div className="text-xs text-zinc-600 dark:text-zinc-400 space-y-1.5">
             <div className="flex justify-between gap-2">
               <span>Tryb połączenia</span>
-              <span className="font-medium text-zinc-900">
+              <span className="font-medium text-zinc-900 dark:text-zinc-100">
                 {connection.mode === 'hardware' ? 'Sprzętowy HTTP' : 'Podgląd lokalny'}
               </span>
             </div>
             <div className="flex justify-between gap-2">
               <span>Adres AP</span>
-              <span className="font-mono text-zinc-900">{connection.endpointUrl}</span>
+              <span className="font-mono text-zinc-900 dark:text-zinc-100">{connection.endpointUrl}</span>
             </div>
             <div className="flex justify-between gap-2">
               <span>Sieć Wi-Fi AP</span>
-              <span className="font-mono text-zinc-900">{apConfig.apSsid}</span>
+              <span className="font-mono text-zinc-900 dark:text-zinc-100">{apConfig.apSsid}</span>
             </div>
             <div className="flex justify-between gap-2">
               <span>Dioda IR TX</span>
-              <span className="font-mono text-zinc-900">GPIO{apConfig.irTxPin} · 38 kHz</span>
+              <span className="font-mono text-zinc-900 dark:text-zinc-100">GPIO{apConfig.irTxPin} · 38 kHz</span>
             </div>
           </div>
           <div className="space-y-2.5 pt-1">
@@ -841,7 +1686,7 @@ export function RemoteView({
             <button
               type="button"
               onClick={() => onSwitchAppMode('pilot')}
-              className="w-full min-h-[44px] px-4 py-2 text-xs font-semibold text-white bg-zinc-900 hover:bg-zinc-800 rounded-xl flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              className="w-full min-h-[44px] px-4 py-2 text-xs font-semibold text-white bg-zinc-900 dark:bg-zinc-100 dark:text-zinc-900 hover:bg-zinc-800 dark:hover:bg-white rounded-xl flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
               <Smartphone className="w-4 h-4" />
               <span>Widok użytkownika (Sam Pilot)</span>
@@ -849,7 +1694,7 @@ export function RemoteView({
             <button
               type="button"
               onClick={handleExportHtml}
-              className="w-full min-h-[44px] px-4 py-2 text-xs font-semibold text-zinc-800 bg-zinc-100 hover:bg-zinc-200 rounded-xl flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              className="w-full min-h-[44px] px-4 py-2 text-xs font-semibold text-zinc-800 dark:text-zinc-200 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 rounded-xl flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
               <Download className="w-4 h-4" />
               <span>Pobierz pilot offline (HTML)</span>
@@ -860,6 +1705,10 @@ export function RemoteView({
 
       {/* Kolumna środkowa: Fizyczny pilot uniwersalny */}
       <section className="lg:col-span-5 flex flex-col items-center gap-4">
+        {resolvedFavorites.length > 0 && (
+          <div className="w-full max-w-[390px]">{renderQuickBar()}</div>
+        )}
+
         <div className="w-full max-w-[390px] bg-zinc-900 text-zinc-100 rounded-[28px] p-5 sm:p-6 border border-zinc-800 shadow-lg space-y-4">
           {/* Górny pasek z diodą IR, uczeniem IR i edycją układu */}
           {renderRemoteHeaderAndLearnStrip('Edytuj')}
@@ -883,21 +1732,30 @@ export function RemoteView({
 
           <RemoteButtonGrid
             buttons={activeDevice.buttons}
-            editMode={editMode}
+            editMode={editMode && !editLocked}
             selectedButtonId={selectedButton?.id ?? ''}
             onSelectButton={setSelectedButtonId}
-            onPressButton={triggerSend}
+            onPressButton={(btn) => void triggerSend(btn)}
             onReorderButtons={(from, to) => onReorderButtons(activeDevice.id, from, to)}
             onUpdateButton={(btn) => onUpdateButton(activeDevice.id, btn)}
             onDeleteButton={(btnId) => onDeleteButton(activeDevice.id, btnId)}
             onAddButton={(btn) => onAddButton(activeDevice.id, btn)}
-            learnMode={learnMode}
+            learnMode={learnMode && !editLocked}
             hasCapturedSignal={!!captured}
             onLearnClick={handleLearnButtonClick}
             onHoverSignal={setHoveredInfo}
             lastAssignedKey={lastAssignedKey}
+            macros={macros}
+            isFavorite={isDeviceFavorite}
+            onToggleFavorite={(btnId, part) => onToggleFavorite(activeDevice.id, btnId, part)}
           />
         </div>
+
+        {actionNotice && !editMode && (
+          <div className="w-full max-w-[390px] bg-zinc-900 dark:bg-zinc-800 text-zinc-100 rounded-2xl px-4 py-2.5 text-xs">
+            {actionNotice}
+          </div>
+        )}
 
         <div className="w-full max-w-[390px]">
           <RemoteExtrasPanel
@@ -909,18 +1767,52 @@ export function RemoteView({
             onRunMacro={onRunMacro}
             runningMacroId={runningMacroId}
             onStopMacro={onStopMacro}
-            connection={connection}
+            connection={activeRoomConnection}
             apIpFallback={apConfig.apIp}
-            onResolvedEndpoint={onResolvedEndpoint}
+            onResolvedEndpoint={activeRoomConnection.strictEndpoint ? undefined : onResolvedEndpoint}
+            onPinMacro={handlePinMacro}
+            onPinTimer={handlePinTimer}
+            onPinTimerCancel={handlePinTimerCancel}
+            timerSync={timerSync}
           />
         </div>
+
+        <RoomManagerModal
+          isOpen={isRoomModalOpen}
+          onClose={() => setIsRoomModalOpen(false)}
+          roomConfigs={roomConfigs}
+          devices={devices}
+          connection={connection}
+          apIpFallback={apConfig.apIp}
+          onSaveRoom={onSaveRoom}
+          onDeleteRoom={onDeleteRoom}
+        />
       </section>
 
       {/* Kolumna prawa: Edytor przycisku i dziennik transmisji */}
       <aside className="lg:col-span-4 space-y-5">
-        <div className="bg-white border border-zinc-200 rounded-2xl p-5">
+        {editLocked ? (
+          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 space-y-3">
+            <div className="flex items-center gap-2 text-zinc-900 dark:text-zinc-100">
+              <Lock className="w-4 h-4 text-amber-500" />
+              <h2 className="font-display text-base font-semibold">Edycja zablokowana</h2>
+            </div>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              Aktywny jest tryb domownika — przypadkowe zmiany układu, usuwanie pilotów i uczenie kodów IR są ukryte.
+            </p>
+            <button
+              type="button"
+              onClick={onToggleEditLocked}
+              className="min-h-[40px] px-4 py-2 text-xs font-semibold text-white bg-zinc-900 dark:bg-orange-600 hover:bg-zinc-800 dark:hover:bg-orange-500 rounded-xl flex items-center gap-1.5 cursor-pointer"
+            >
+              <Unlock className="w-3.5 h-3.5" />
+              <span>Odblokuj edycję</span>
+            </button>
+          </div>
+        ) : (
+        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-            <h2 className="font-display text-base font-semibold text-zinc-900">
+            <h2 className="font-display text-base font-semibold text-zinc-900 dark:text-zinc-100">
               Konfiguracja przycisku
             </h2>
             <div className="flex flex-wrap items-center gap-1.5 shrink-0">
@@ -1469,10 +2361,11 @@ export function RemoteView({
             <p className="text-sm text-zinc-500">Wybierz lub dodaj przycisk.</p>
           )}
         </div>
+        )}
 
-        <div className="bg-white border border-zinc-200 rounded-2xl p-5">
+        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5">
           <div className="flex items-center justify-between gap-2 mb-3">
-            <h3 className="font-display text-sm font-semibold text-zinc-900">
+            <h3 className="font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100">
               Historia transmisji IR
             </h3>
             {logs.length > 0 && (

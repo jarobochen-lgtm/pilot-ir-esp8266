@@ -5,9 +5,10 @@ import {
   EspDeviceInfo,
   EspTimerStatus,
   IRSignal,
+  RoomConfig,
 } from '../types/ir';
 
-function normalizeBaseUrl(url: string): string {
+export function normalizeEndpointUrl(url: string): string {
   const trimmed = url.trim().replace(/\/+$/, '');
   if (!trimmed) return 'http://192.168.4.1';
   if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
@@ -16,8 +17,40 @@ function normalizeBaseUrl(url: string): string {
   return `http://${trimmed}`;
 }
 
-function getCandidateUrls(primaryUrl: string, apIpFallback = '192.168.4.1'): string[] {
+const normalizeBaseUrl = normalizeEndpointUrl;
+
+export function findRoomConfig(rooms: RoomConfig[], roomName?: string): RoomConfig | undefined {
+  const target = (roomName ?? '').trim().toLowerCase();
+  if (!target) return undefined;
+  return rooms.find((r) => r.name.trim().toLowerCase() === target);
+}
+
+export function resolveRoomConnection(
+  baseConnection: ConnectionSettings,
+  rooms: RoomConfig[],
+  roomName?: string
+): ConnectionSettings {
+  const room = findRoomConfig(rooms, roomName);
+  const customUrl = room?.endpointUrl.trim();
+  if (!customUrl) {
+    return baseConnection;
+  }
+  return {
+    ...baseConnection,
+    endpointUrl: normalizeEndpointUrl(customUrl),
+    strictEndpoint: true,
+  };
+}
+
+function getCandidateUrls(
+  primaryUrl: string,
+  apIpFallback = '192.168.4.1',
+  strictEndpoint = false
+): string[] {
   const primary = normalizeBaseUrl(primaryUrl);
+  if (strictEndpoint) {
+    return [primary];
+  }
   const candidates = [primary, 'http://ir-pilot.local', `http://${apIpFallback}`];
   return Array.from(new Set(candidates.map((u) => normalizeBaseUrl(u))));
 }
@@ -45,7 +78,7 @@ async function fetchWithFallback(
   options: RequestInit,
   apIpFallback = '192.168.4.1'
 ): Promise<{ res: Response; baseUrl: string; switched: boolean }> {
-  const urls = getCandidateUrls(settings.endpointUrl, apIpFallback);
+  const urls = getCandidateUrls(settings.endpointUrl, apIpFallback, settings.strictEndpoint);
   let lastError: unknown = null;
 
   for (let i = 0; i < urls.length; i++) {
@@ -131,6 +164,53 @@ export async function sendIrSignal(
         ? 'Przekroczono limit czasu połączenia z ESP8266'
         : 'Nie można połączyć się z ESP8266 w sieci lokalnej';
     return { ok: false, note };
+  }
+}
+
+export interface EspMacroStepPayload {
+  signal: IRSignal;
+  delayAfterMs: number;
+}
+
+export async function sendEspMacro(
+  settings: ConnectionSettings,
+  steps: EspMacroStepPayload[],
+  apIpFallback = '192.168.4.1'
+): Promise<{ ok: boolean; executed?: number; resolvedUrl?: string }> {
+  if (settings.mode === 'preview' || steps.length === 0) {
+    return { ok: false };
+  }
+  try {
+    const totalDelay = steps.reduce((acc, s, i) => (i + 1 < steps.length ? acc + Math.min(5000, Math.max(150, s.delayAfterMs)) : acc), 0);
+    const dynamicSettings: ConnectionSettings = {
+      ...settings,
+      timeoutMs: Math.max(settings.timeoutMs, totalDelay + 2500),
+    };
+    const { res, baseUrl, switched } = await fetchWithFallback(
+      dynamicSettings,
+      '/api/macro',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          steps: steps.slice(0, 16).map((s) => ({
+            protocol: s.signal.protocol,
+            code: s.signal.code,
+            bits: s.signal.bits,
+            repeat: s.signal.repeat ?? 1,
+            khz: s.signal.frequencyKhz ?? 38,
+            raw: s.signal.raw ?? [],
+            delayAfterMs: Math.min(5000, Math.max(150, s.delayAfterMs)),
+          })),
+        }),
+      },
+      apIpFallback
+    );
+    if (!res.ok) return { ok: false };
+    const data = (await res.json()) as { ok?: boolean; executed?: number };
+    return { ok: !!data.ok, executed: data.executed, resolvedUrl: switched ? baseUrl : undefined };
+  } catch {
+    return { ok: false };
   }
 }
 

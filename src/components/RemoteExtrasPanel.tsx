@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Clock, ListVideo, Play, Plus, Square, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Clock, ListVideo, Pencil, Pin, Play, Plus, Square, Trash2, X } from 'lucide-react';
 import {
   ConnectionSettings,
   EspTimerStatus,
@@ -22,12 +22,23 @@ interface RemoteExtrasPanelProps {
   connection: ConnectionSettings;
   apIpFallback: string;
   onResolvedEndpoint?: (url: string) => void;
+  onPinMacro?: (macro: IRMacro) => void;
+  onPinTimer?: (minutes: number, targetButtonId?: string, targetPart?: 'primary' | 'secondary') => void;
+  onPinTimerCancel?: () => void;
+  timerSync?: { status: EspTimerStatus; seq: number } | null;
 }
 
 function getButtonOptions(device: RemoteDevice): { key: string; label: string; buttonId: string; part?: 'primary' | 'secondary'; button: RemoteButton }[] {
   const out: { key: string; label: string; buttonId: string; part?: 'primary' | 'secondary'; button: RemoteButton }[] = [];
   for (const btn of device.buttons) {
-    if (btn.role === 'spacer') continue;
+    if (
+      btn.role === 'spacer' ||
+      btn.role === 'macro' ||
+      btn.role === 'timer' ||
+      btn.role === 'timer_cancel'
+    ) {
+      continue;
+    }
     if (btn.role === 'dual' && btn.secondarySignal) {
       out.push({
         key: `${btn.id}::primary`,
@@ -78,11 +89,17 @@ export function RemoteExtrasPanel({
   connection,
   apIpFallback,
   onResolvedEndpoint,
+  onPinMacro,
+  onPinTimer,
+  onPinTimerCancel,
+  timerSync = null,
 }: RemoteExtrasPanelProps) {
   const [openTab, setOpenTab] = useState<'none' | 'macros' | 'timer'>('none');
 
   // Macro builder state
   const [showBuilder, setShowBuilder] = useState(false);
+  const [editingMacroId, setEditingMacroId] = useState<string | null>(null);
+  const [confirmDeleteMacroId, setConfirmDeleteMacroId] = useState<string | null>(null);
   const [macroName, setMacroName] = useState('');
   const [steps, setSteps] = useState<MacroStep[]>([]);
   const [stepDeviceId, setStepDeviceId] = useState(activeDevice.id);
@@ -100,6 +117,12 @@ export function RemoteExtrasPanel({
     activeOpts.find((o) => o.button.role === 'power')?.key ?? activeOpts[0]?.key ?? '';
   const [timerTargetKey, setTimerTargetKey] = useState(defaultPowerKey);
   const [customMinutes, setCustomMinutes] = useState(30);
+
+  useEffect(() => {
+    if (timerSync) {
+      setTimerStatus(timerSync.status);
+    }
+  }, [timerSync]);
 
   useEffect(() => {
     setTimerTargetKey(defaultPowerKey);
@@ -155,18 +178,48 @@ export function RemoteExtrasPanel({
     ]);
   };
 
+  const resetBuilder = () => {
+    setMacroName('');
+    setSteps([]);
+    setEditingMacroId(null);
+    setShowBuilder(false);
+  };
+
+  const handleEditMacro = (macro: IRMacro) => {
+    setEditingMacroId(macro.id);
+    setMacroName(macro.name);
+    setSteps(macro.steps.map((s) => ({ ...s })));
+    setConfirmDeleteMacroId(null);
+    setShowBuilder(true);
+  };
+
+  const handleMoveStep = (index: number, dir: -1 | 1) => {
+    setSteps((prev) => {
+      const target = index + dir;
+      if (target < 0 || target >= prev.length) return prev;
+      const next = [...prev];
+      [next[index], next[target]] = [next[target], next[index]];
+      return next;
+    });
+  };
+
   const handleSaveNewMacro = (e: React.FormEvent) => {
     e.preventDefault();
     if (!macroName.trim() || steps.length === 0) return;
     onSaveMacro({
-      id: `mac-${Date.now()}`,
+      id: editingMacroId ?? `mac-${Date.now()}`,
       name: macroName.trim(),
       steps,
     });
-    setMacroName('');
-    setSteps([]);
-    setShowBuilder(false);
+    resetBuilder();
   };
+
+  const countMacroBindings = (macroId: string): number =>
+    devices.reduce(
+      (sum, dev) =>
+        sum + dev.buttons.filter((b) => b.role === 'macro' && b.macroId === macroId).length,
+      0
+    );
 
   const handleStartTimer = async (minutes: number) => {
     const opt = activeOpts.find((o) => o.key === timerTargetKey);
@@ -227,8 +280,8 @@ export function RemoteExtrasPanel({
           onClick={() => setOpenTab((prev) => (prev === 'macros' ? 'none' : 'macros'))}
           className={`min-h-[42px] px-3 py-2 rounded-2xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
             openTab === 'macros'
-              ? 'bg-zinc-900 text-white border-zinc-900'
-              : 'bg-white text-zinc-800 border-zinc-200 hover:bg-zinc-50'
+              ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-zinc-900 dark:border-zinc-100'
+              : 'bg-white dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200 border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800'
           }`}
         >
           <ListVideo className="w-4 h-4 shrink-0" />
@@ -240,8 +293,8 @@ export function RemoteExtrasPanel({
           onClick={() => setOpenTab((prev) => (prev === 'timer' ? 'none' : 'timer'))}
           className={`min-h-[42px] px-3 py-2 rounded-2xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
             openTab === 'timer' || timerStatus.active
-              ? 'bg-zinc-900 text-white border-zinc-900'
-              : 'bg-white text-zinc-800 border-zinc-200 hover:bg-zinc-50'
+              ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-zinc-900 dark:border-zinc-100'
+              : 'bg-white dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200 border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800'
           }`}
         >
           <Clock className="w-4 h-4 shrink-0" />
@@ -252,15 +305,24 @@ export function RemoteExtrasPanel({
       </div>
 
       {openTab === 'macros' && (
-        <div className="bg-white border border-zinc-200 rounded-2xl p-4 space-y-3">
+        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="font-display text-sm font-semibold text-zinc-900">
+            <h3 className="font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100">
               Makra (sekwencje kliknięć)
             </h3>
             <button
               type="button"
-              onClick={() => setShowBuilder((v) => !v)}
-              className="min-h-[34px] px-2.5 py-1 text-xs font-semibold text-zinc-800 bg-zinc-100 hover:bg-zinc-200 rounded-lg flex items-center gap-1 cursor-pointer"
+              onClick={() => {
+                if (showBuilder) {
+                  resetBuilder();
+                } else {
+                  setEditingMacroId(null);
+                  setMacroName('');
+                  setSteps([]);
+                  setShowBuilder(true);
+                }
+              }}
+              className="min-h-[34px] px-2.5 py-1 text-xs font-semibold text-zinc-800 dark:text-zinc-100 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 rounded-lg flex items-center gap-1 cursor-pointer"
             >
               {showBuilder ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
               <span>{showBuilder ? 'Zamknij' : 'Nowe makro'}</span>
@@ -268,20 +330,23 @@ export function RemoteExtrasPanel({
           </div>
 
           {showBuilder && (
-            <form onSubmit={handleSaveNewMacro} className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 space-y-2.5">
+            <form onSubmit={handleSaveNewMacro} className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-2.5">
+              <div className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-300">
+                {editingMacroId ? 'Edycja makra' : 'Nowe makro'}
+              </div>
               <input
                 type="text"
                 required
                 placeholder="Nazwa (np. Wieczór z muzyką)"
                 value={macroName}
                 onChange={(e) => setMacroName(e.target.value)}
-                className="w-full min-h-[40px] px-3 text-xs bg-white border border-zinc-300 rounded-lg focus:outline-none focus:border-orange-600"
+                className="w-full min-h-[40px] px-3 text-xs bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 border border-zinc-300 dark:border-zinc-700 rounded-lg focus:outline-none focus:border-orange-600"
               />
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <select
                   value={stepDeviceId}
                   onChange={(e) => setStepDeviceId(e.target.value)}
-                  className="min-h-[38px] px-2.5 text-xs bg-white border border-zinc-300 rounded-lg"
+                  className="min-h-[38px] px-2.5 text-xs bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 border border-zinc-300 dark:border-zinc-700 rounded-lg"
                 >
                   {devices.map((d) => (
                     <option key={d.id} value={d.id}>
@@ -292,7 +357,7 @@ export function RemoteExtrasPanel({
                 <select
                   value={stepBtnKey}
                   onChange={(e) => setStepBtnKey(e.target.value)}
-                  className="min-h-[38px] px-2.5 text-xs bg-white border border-zinc-300 rounded-lg"
+                  className="min-h-[38px] px-2.5 text-xs bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 border border-zinc-300 dark:border-zinc-700 rounded-lg"
                 >
                   {stepOptions.map((o) => (
                     <option key={o.key} value={o.key}>
@@ -302,7 +367,7 @@ export function RemoteExtrasPanel({
                 </select>
               </div>
               <div className="flex items-center gap-2">
-                <label className="text-[11px] text-zinc-600 whitespace-nowrap">Przerwa (ms):</label>
+                <label className="text-[11px] text-zinc-600 dark:text-zinc-400 whitespace-nowrap">Przerwa (ms):</label>
                 <input
                   type="number"
                   min={150}
@@ -310,12 +375,12 @@ export function RemoteExtrasPanel({
                   step={50}
                   value={stepDelayMs}
                   onChange={(e) => setStepDelayMs(Number(e.target.value) || 700)}
-                  className="w-24 min-h-[36px] px-2 text-xs font-mono bg-white border border-zinc-300 rounded-lg"
+                  className="w-24 min-h-[36px] px-2 text-xs font-mono bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 border border-zinc-300 dark:border-zinc-700 rounded-lg"
                 />
                 <button
                   type="button"
                   onClick={handleAddStep}
-                  className="flex-1 min-h-[36px] px-3 text-xs font-semibold text-zinc-900 bg-zinc-200 hover:bg-zinc-300 rounded-lg cursor-pointer"
+                  className="flex-1 min-h-[36px] px-3 text-xs font-semibold text-zinc-900 dark:text-zinc-100 bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 rounded-lg cursor-pointer"
                 >
                   + Dodaj krok
                 </button>
@@ -326,20 +391,55 @@ export function RemoteExtrasPanel({
                   {steps.map((st, idx) => (
                     <div
                       key={st.id}
-                      className="flex items-center justify-between gap-2 px-2.5 py-1.5 bg-white border border-zinc-200 rounded-lg text-[11px]"
+                      className="flex flex-wrap items-center justify-between gap-1.5 px-2.5 py-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg text-[11px]"
                     >
-                      <span className="truncate text-zinc-800">
-                        {idx + 1}. {describeStep(st)}{' '}
-                        <span className="text-zinc-400 font-mono">({st.delayAfterMs} ms)</span>
+                      <span className="truncate text-zinc-800 dark:text-zinc-200 min-w-0 flex-1">
+                        {idx + 1}. {describeStep(st)}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => setSteps((prev) => prev.filter((x) => x.id !== st.id))}
-                        aria-label="Usuń krok"
-                        className="text-zinc-400 hover:text-red-600 p-1 cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <input
+                          type="number"
+                          min={150}
+                          max={10000}
+                          step={50}
+                          aria-label="Przerwa w ms"
+                          value={st.delayAfterMs}
+                          onChange={(e) => {
+                            const val = Math.max(150, Number(e.target.value) || 150);
+                            setSteps((prev) =>
+                              prev.map((x) => (x.id === st.id ? { ...x, delayAfterMs: val } : x))
+                            );
+                          }}
+                          className="w-16 min-h-[26px] px-1.5 text-[10px] font-mono bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 border border-zinc-200 dark:border-zinc-700 rounded-md"
+                        />
+                        <span className="text-[10px] text-zinc-400">ms</span>
+                        <button
+                          type="button"
+                          disabled={idx === 0}
+                          onClick={() => handleMoveStep(idx, -1)}
+                          aria-label="Przesuń krok wyżej"
+                          className="text-zinc-400 hover:text-zinc-900 dark:hover:text-white disabled:opacity-30 p-0.5 cursor-pointer"
+                        >
+                          <ArrowUp className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx === steps.length - 1}
+                          onClick={() => handleMoveStep(idx, 1)}
+                          aria-label="Przesuń krok niżej"
+                          className="text-zinc-400 hover:text-zinc-900 dark:hover:text-white disabled:opacity-30 p-0.5 cursor-pointer"
+                        >
+                          <ArrowDown className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSteps((prev) => prev.filter((x) => x.id !== st.id))}
+                          aria-label="Usuń krok"
+                          className="text-zinc-400 hover:text-red-600 p-0.5 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -350,7 +450,8 @@ export function RemoteExtrasPanel({
                 disabled={!macroName.trim() || steps.length === 0}
                 className="w-full min-h-[40px] text-xs font-semibold text-white bg-orange-600 hover:bg-orange-700 disabled:opacity-45 rounded-lg cursor-pointer"
               >
-                Zapisz makro ({steps.length} {steps.length === 1 ? 'krok' : 'kroków'})
+                {editingMacroId ? 'Zapisz zmiany' : 'Zapisz makro'} ({steps.length}{' '}
+                {steps.length === 1 ? 'krok' : 'kroków'})
               </button>
             </form>
           )}
@@ -363,45 +464,101 @@ export function RemoteExtrasPanel({
             <div className="space-y-2">
               {macros.map((macro) => {
                 const isRunning = runningMacroId === macro.id;
+                const bindCount = countMacroBindings(macro.id);
+                const confirming = confirmDeleteMacroId === macro.id;
                 return (
                   <div
                     key={macro.id}
-                    className="flex items-center gap-2 p-2.5 rounded-xl bg-zinc-50 border border-zinc-200"
+                    className="p-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-2"
                   >
-                    <div className="min-w-0 flex-1">
-                      <div className="text-xs font-semibold text-zinc-900 truncate">{macro.name}</div>
-                      <div className="text-[11px] text-zinc-500 truncate">
-                        {macro.steps.length} {macro.steps.length === 1 ? 'krok' : 'kroków'}
+                    <div className="flex items-center gap-1.5">
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 truncate">{macro.name}</div>
+                        <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                          {macro.steps.length} {macro.steps.length === 1 ? 'krok' : 'kroków'}
+                          {bindCount > 0 ? ` · ${bindCount} przyp.` : ''}
+                        </div>
                       </div>
+                      {isRunning ? (
+                        <button
+                          type="button"
+                          onClick={onStopMacro}
+                          className="min-h-[34px] px-2.5 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-lg flex items-center gap-1 cursor-pointer shrink-0"
+                        >
+                          <Square className="w-3 h-3" />
+                          <span>Stop</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={!!runningMacroId}
+                          onClick={() => onRunMacro(macro)}
+                          className="min-h-[34px] px-2.5 text-xs font-semibold text-white bg-zinc-900 hover:bg-zinc-800 disabled:opacity-40 rounded-lg flex items-center gap-1 cursor-pointer shrink-0"
+                        >
+                          <Play className="w-3 h-3" />
+                          <span>Uruchom</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleEditMacro(macro)}
+                        title="Edytuj makro"
+                        aria-label={`Edytuj makro ${macro.name}`}
+                        className="min-w-[32px] min-h-[34px] flex items-center justify-center text-zinc-500 hover:text-zinc-900 hover:bg-zinc-200/70 rounded-lg cursor-pointer shrink-0"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      {onPinMacro && (
+                        <button
+                          type="button"
+                          onClick={() => onPinMacro(macro)}
+                          title="Dodaj jako przycisk na pilocie"
+                          aria-label={`Przypnij makro ${macro.name} do pilota`}
+                          className="min-w-[32px] min-h-[34px] flex items-center justify-center text-zinc-600 hover:text-violet-700 hover:bg-violet-50 rounded-lg cursor-pointer shrink-0"
+                        >
+                          <Pin className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setConfirmDeleteMacroId((prev) => (prev === macro.id ? null : macro.id))
+                        }
+                        aria-label={`Usuń makro ${macro.name}`}
+                        className="min-w-[32px] min-h-[34px] flex items-center justify-center text-zinc-400 hover:text-red-600 rounded-lg cursor-pointer shrink-0"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
                     </div>
-                    {isRunning ? (
-                      <button
-                        type="button"
-                        onClick={onStopMacro}
-                        className="min-h-[34px] px-3 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-lg flex items-center gap-1 cursor-pointer shrink-0"
-                      >
-                        <Square className="w-3 h-3" />
-                        <span>Stop</span>
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={!!runningMacroId}
-                        onClick={() => onRunMacro(macro)}
-                        className="min-h-[34px] px-3 text-xs font-semibold text-white bg-zinc-900 hover:bg-zinc-800 disabled:opacity-40 rounded-lg flex items-center gap-1 cursor-pointer shrink-0"
-                      >
-                        <Play className="w-3 h-3" />
-                        <span>Uruchom</span>
-                      </button>
+                    {confirming && (
+                      <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg bg-red-50 border border-red-200 text-[11px]">
+                        <span className="text-red-900">
+                          {bindCount > 0
+                            ? `Przypięte do ${bindCount} ${bindCount === 1 ? 'przycisku' : 'przycisków'}! Usunąć?`
+                            : 'Usunąć to makro?'}
+                        </span>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onDeleteMacro(macro.id);
+                              if (editingMacroId === macro.id) resetBuilder();
+                              setConfirmDeleteMacroId(null);
+                            }}
+                            className="px-2 py-0.5 rounded-md bg-red-600 text-white font-semibold cursor-pointer"
+                          >
+                            Tak
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteMacroId(null)}
+                            className="px-2 py-0.5 rounded-md bg-white border border-zinc-300 text-zinc-700 cursor-pointer"
+                          >
+                            Nie
+                          </button>
+                        </div>
+                      </div>
                     )}
-                    <button
-                      type="button"
-                      onClick={() => onDeleteMacro(macro.id)}
-                      aria-label={`Usuń makro ${macro.name}`}
-                      className="min-w-[34px] min-h-[34px] flex items-center justify-center text-zinc-400 hover:text-red-600 rounded-lg cursor-pointer shrink-0"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
                   </div>
                 );
               })}
@@ -411,12 +568,12 @@ export function RemoteExtrasPanel({
       )}
 
       {openTab === 'timer' && (
-        <div className="bg-white border border-zinc-200 rounded-2xl p-4 space-y-3">
+        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 space-y-3">
           <div>
-            <h3 className="font-display text-sm font-semibold text-zinc-900">
+            <h3 className="font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100">
               Timer uśpienia na ESP8266
             </h3>
-            <p className="text-[11px] text-zinc-500 mt-0.5">
+            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
               Odliczanie działa w samej płytce ESP8266 — zadziała nawet po zamknięciu telefonu.
             </p>
           </div>
@@ -443,13 +600,13 @@ export function RemoteExtrasPanel({
           ) : (
             <>
               <div>
-                <label className="block text-[11px] font-medium text-zinc-600 mb-1">
+                <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-400 mb-1">
                   Przycisk do wysłania po odliczaniu
                 </label>
                 <select
                   value={timerTargetKey}
                   onChange={(e) => setTimerTargetKey(e.target.value)}
-                  className="w-full min-h-[40px] px-2.5 text-xs bg-white border border-zinc-300 rounded-lg"
+                  className="w-full min-h-[40px] px-2.5 text-xs bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 border border-zinc-300 dark:border-zinc-700 rounded-lg"
                 >
                   {activeOpts.map((o) => (
                     <option key={o.key} value={o.key}>
@@ -465,7 +622,7 @@ export function RemoteExtrasPanel({
                     type="button"
                     disabled={timerBusy}
                     onClick={() => handleStartTimer(min)}
-                    className="min-h-[38px] text-xs font-semibold text-zinc-800 bg-zinc-100 hover:bg-zinc-200 rounded-lg cursor-pointer"
+                    className="min-h-[38px] text-xs font-semibold text-zinc-800 dark:text-zinc-200 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 rounded-lg cursor-pointer"
                   >
                     {min} min
                   </button>
@@ -478,9 +635,9 @@ export function RemoteExtrasPanel({
                   max={1440}
                   value={customMinutes}
                   onChange={(e) => setCustomMinutes(Number(e.target.value) || 30)}
-                  className="w-24 min-h-[38px] px-2.5 text-xs font-mono border border-zinc-300 rounded-lg"
+                  className="w-24 min-h-[38px] px-2.5 text-xs font-mono bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 border border-zinc-300 dark:border-zinc-700 rounded-lg"
                 />
-                <span className="text-xs text-zinc-500">min</span>
+                <span className="text-xs text-zinc-500 dark:text-zinc-400">min</span>
                 <button
                   type="button"
                   disabled={timerBusy}
@@ -490,6 +647,41 @@ export function RemoteExtrasPanel({
                   Ustaw timer
                 </button>
               </div>
+              {(onPinTimer || onPinTimerCancel) && (
+                <div className="flex flex-wrap gap-2">
+                  {onPinTimer && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const opt = activeOpts.find((o) => o.key === timerTargetKey);
+                        onPinTimer(
+                          Math.max(1, Math.round(customMinutes) || 30),
+                          opt?.buttonId,
+                          opt?.part
+                        );
+                        setTimerMsg(`Dodano przycisk „Sen ${Math.max(1, Math.round(customMinutes) || 30)} min” na pilocie.`);
+                      }}
+                      className="flex-1 min-h-[36px] px-2.5 text-xs font-medium text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Pin className="w-3.5 h-3.5 shrink-0" />
+                      <span>Przypnij ({Math.max(1, Math.round(customMinutes) || 30)} min)</span>
+                    </button>
+                  )}
+                  {onPinTimerCancel && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onPinTimerCancel();
+                        setTimerMsg('Dodano przycisk „Anuluj sen” na pilocie.');
+                      }}
+                      className="flex-1 min-h-[36px] px-2.5 text-xs font-medium text-red-800 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Pin className="w-3.5 h-3.5 shrink-0" />
+                      <span>Przypnij „Anuluj sen”</span>
+                    </button>
+                  )}
+                </div>
+              )}
             </>
           )}
 

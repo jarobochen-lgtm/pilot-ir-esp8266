@@ -43,7 +43,10 @@ export type ButtonRole =
   | 'swing'
   | 'custom'
   | 'dual'
-  | 'spacer';
+  | 'spacer'
+  | 'macro'
+  | 'timer'
+  | 'timer_cancel';
 
 export interface IRSignal {
   protocol: IRProtocol;
@@ -104,6 +107,10 @@ export interface RemoteButton {
   primaryLabel?: string;
   secondaryLabel?: string;
   secondarySignal?: IRSignal;
+  macroId?: string;
+  timerMinutes?: number;
+  timerTargetButtonId?: string;
+  timerTargetPart?: 'primary' | 'secondary';
 }
 
 export interface RemoteDevice {
@@ -149,6 +156,13 @@ export interface ConnectionSettings {
   endpointUrl: string; // e.g. http://192.168.4.1
   mode: 'hardware' | 'preview';
   timeoutMs: number;
+  strictEndpoint?: boolean;
+}
+
+export interface RoomConfig {
+  id: string;
+  name: string;
+  endpointUrl: string; // e.g. http://192.168.1.50 (empty = use global endpointUrl)
 }
 
 export interface EspDeviceInfo {
@@ -207,3 +221,17 @@ export interface EspTimerStatus {
   protocol?: IRProtocol;
   code?: string;
 }
+
+export interface FavoriteRef {
+  id: string;
+  deviceId: string;
+  buttonId: string;
+  part?: 'primary' | 'secondary';
+}
+
+export interface IrDatabaseSource {
+  id: string;
+  name: string;
+  url: string;
+}
+

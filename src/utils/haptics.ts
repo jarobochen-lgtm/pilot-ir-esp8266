@@ -1,24 +1,33 @@
-function vibrate(pattern: number | number[]): void {
+function vibrate(pattern: number | number[]): boolean {
   try {
     if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-      navigator.vibrate(pattern);
+      return navigator.vibrate(pattern);
     }
   } catch {
     // ignore unsupported vibration API
   }
+  return false;
 }
 
-export function hapticSend(enabled: boolean): void {
-  if (!enabled) return;
-  vibrate(18);
+export function isHapticsSupported(): boolean {
+  return typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
 }
 
-export function hapticCapture(enabled: boolean): void {
-  if (!enabled) return;
-  vibrate([45, 45, 70]);
+export function hapticSend(enabled: boolean): boolean {
+  if (!enabled) return false;
+  return vibrate(35);
 }
 
-export function hapticMacro(enabled: boolean): void {
-  if (!enabled) return;
-  vibrate([22, 35, 22]);
+export function hapticCapture(enabled: boolean): boolean {
+  if (!enabled) return false;
+  return vibrate([60, 50, 90]);
+}
+
+export function hapticMacro(enabled: boolean): boolean {
+  if (!enabled) return false;
+  return vibrate([30, 40, 30]);
+}
+
+export function hapticTest(): boolean {
+  return vibrate([50, 40, 70]);
 }

@@ -10,14 +10,29 @@ import {
   AppExperienceMode,
   ConnectionSettings,
   EspDeviceInfo,
+  FavoriteRef,
   IRMacro,
   IRProtocol,
+  IrDatabaseSource,
   RemoteButton,
   RemoteDevice,
+  RoomConfig,
   TransmissionEntry,
 } from './types/ir';
-import { pingEsp8266, sendIrSignal } from './utils/espClient';
+import { DEFAULT_IR_DATABASES } from './utils/irDatabaseClient';
+import {
+  pingEsp8266,
+  resolveRoomConnection,
+  sendEspMacro,
+  sendIrSignal,
+} from './utils/espClient';
+import { useWakeLock } from './hooks/useWakeLock';
 import { exportStandaloneHtml } from './utils/espFirmware';
+import {
+  exportSingleDevice,
+  mergeImportedDevices,
+  parseImportedDevicesFile,
+} from './utils/deviceTransfer';
 import { hapticMacro, hapticSend } from './utils/haptics';
 import { AppTab, TopBar } from './components/TopBar';
 import { RemoteView } from './components/RemoteView';
@@ -25,6 +40,8 @@ import { LearnView } from './components/LearnView';
 import { ApConfigView } from './components/ApConfigView';
 import { FirmwareView } from './components/FirmwareView';
 import { ConnectionModal } from './components/ConnectionModal';
+import { DatabaseImportModal } from './components/DatabaseImportModal';
+import { ImportRemoteModal } from './components/ImportRemoteModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { SimulatorView } from './components/SimulatorView';
 
@@ -36,6 +53,12 @@ const STORAGE_KEYS = {
   appMode: 'ir_studio_app_mode_v1',
   macros: 'ir_studio_macros_v1',
   haptics: 'ir_studio_haptics_v1',
+  darkMode: 'ir_studio_dark_v1',
+  favorites: 'ir_studio_favorites_v1',
+  editLocked: 'ir_studio_lock_v1',
+  wakeLock: 'ir_studio_wakelock_v1',
+  irDatabases: 'ir_studio_databases_v1',
+  rooms: 'ir_studio_rooms_v1',
 };
 
 function detectInitialAppMode(): AppExperienceMode {
@@ -115,11 +138,47 @@ export default function App() {
   const [hapticsEnabled, setHapticsEnabled] = useState<boolean>(() =>
     loadFromStorage<boolean>(STORAGE_KEYS.haptics, true)
   );
+  const [darkMode, setDarkMode] = useState<boolean>(() =>
+    loadFromStorage<boolean>(STORAGE_KEYS.darkMode, false)
+  );
+  const [favorites, setFavorites] = useState<FavoriteRef[]>(() =>
+    loadFromStorage<FavoriteRef[]>(STORAGE_KEYS.favorites, [])
+  );
+  const [editLocked, setEditLocked] = useState<boolean>(() =>
+    loadFromStorage<boolean>(STORAGE_KEYS.editLocked, false)
+  );
+  const [wakeLockEnabled, setWakeLockEnabled] = useState<boolean>(() =>
+    loadFromStorage<boolean>(STORAGE_KEYS.wakeLock, false)
+  );
+  const wakeLockActive = useWakeLock(wakeLockEnabled);
+  const [irDatabases, setIrDatabases] = useState<IrDatabaseSource[]>(() =>
+    loadFromStorage<IrDatabaseSource[]>(STORAGE_KEYS.irDatabases, DEFAULT_IR_DATABASES)
+  );
+  const [roomConfigs, setRoomConfigs] = useState<RoomConfig[]>(() => {
+    const stored = loadFromStorage<RoomConfig[] | null>(STORAGE_KEYS.rooms, null);
+    if (Array.isArray(stored)) return stored;
+    const names = Array.from(
+      new Set(initialState.devices.map((d) => d.room.trim()).filter(Boolean))
+    );
+    return names.map((name, idx) => ({
+      id: `room-init-${idx}`,
+      name,
+      endpointUrl: '',
+    }));
+  });
+  const [isDbModalOpen, setIsDbModalOpen] = useState(false);
+  const [dbModalSourceId, setDbModalSourceId] = useState<string | null>(null);
   const [runningMacroId, setRunningMacroId] = useState<string | null>(null);
   const macroAbortRef = useRef(false);
 
   const [espInfo, setEspInfo] = useState<EspDeviceInfo | null>(null);
   const [isConnOpen, setIsConnOpen] = useState(false);
+  const [pendingImport, setPendingImport] = useState<{
+    fileName: string;
+    devices: RemoteDevice[];
+    macros: IRMacro[];
+  } | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [logs, setLogs] = useState<TransmissionEntry[]>([]);
 
   useEffect(() => {
@@ -138,7 +197,7 @@ export default function App() {
   };
 
   const handleExportOfflineHtml = () => {
-    const html = exportStandaloneHtml(devices, apConfig);
+    const html = exportStandaloneHtml(devices, apConfig, macros);
     const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -150,7 +209,7 @@ export default function App() {
 
   const handleExportBackup = () => {
     const backup = {
-      version: 2,
+      version: 3,
       exportedAt: new Date().toISOString(),
       devices,
       activeDeviceId,
@@ -158,6 +217,12 @@ export default function App() {
       connection,
       macros,
       hapticsEnabled,
+      darkMode,
+      favorites,
+      editLocked,
+      wakeLockEnabled,
+      irDatabases,
+      rooms: roomConfigs,
     };
     const blob = new Blob([JSON.stringify(backup, null, 2)], {
       type: 'application/json;charset=utf-8',
@@ -211,6 +276,13 @@ export default function App() {
       if (typeof parsed.hapticsEnabled === 'boolean') {
         setHapticsEnabled(parsed.hapticsEnabled);
       }
+      const extra = parsed as Record<string, unknown>;
+      if (typeof extra.darkMode === 'boolean') setDarkMode(extra.darkMode);
+      if (Array.isArray(extra.favorites)) setFavorites(extra.favorites as FavoriteRef[]);
+      if (typeof extra.editLocked === 'boolean') setEditLocked(extra.editLocked);
+      if (typeof extra.wakeLockEnabled === 'boolean') setWakeLockEnabled(extra.wakeLockEnabled);
+      if (Array.isArray(extra.irDatabases)) setIrDatabases(extra.irDatabases as IrDatabaseSource[]);
+      if (Array.isArray(extra.rooms)) setRoomConfigs(extra.rooms as RoomConfig[]);
       return {
         ok: true,
         message: `Zaimportowano ${validDevices.length} ${validDevices.length === 1 ? 'pilota' : 'pilotów'} i ustawienia.`,
@@ -218,6 +290,89 @@ export default function App() {
     } catch {
       return { ok: false, message: 'Nie udało się odczytać pliku JSON.' };
     }
+  };
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    window.setTimeout(() => {
+      setToastMessage((prev) => (prev === msg ? null : prev));
+    }, 3500);
+  };
+
+  const applyImportedDevices = (selectedDevices: RemoteDevice[], bundledMacros: IRMacro[]) => {
+    const merged = mergeImportedDevices(devices, macros, selectedDevices, bundledMacros);
+    setDevices(merged.nextDevices);
+    if (merged.addedMacrosCount > 0) {
+      setMacros(merged.nextMacros);
+    }
+    if (merged.addedDevices[0]) {
+      setActiveDeviceId(merged.addedDevices[0].id);
+    }
+    const count = merged.addedDevices.length;
+    const macroNote =
+      merged.addedMacrosCount > 0
+        ? ` oraz ${merged.addedMacrosCount} ${merged.addedMacrosCount === 1 ? 'makro' : 'makra'}`
+        : '';
+    return count === 1
+      ? `Dodano pilota „${merged.addedDevices[0].name}”${macroNote} do bazy.`
+      : `Dodano ${count} ${count < 5 ? 'piloty' : 'pilotów'}${macroNote} do bazy.`;
+  };
+
+  const handleExportDevice = (deviceId: string): { ok: boolean; message: string } => {
+    const target = devices.find((d) => d.id === deviceId);
+    if (!target) {
+      return { ok: false, message: 'Nie znaleziono wybranego pilota.' };
+    }
+    const fileName = exportSingleDevice(target, macros);
+    return { ok: true, message: `Wyeksportowano „${target.name}” (${fileName}).` };
+  };
+
+  const handleImportRemoteFile = async (file: File): Promise<{ ok: boolean; message: string }> => {
+    const parsed = await parseImportedDevicesFile(file);
+    if (!parsed.ok) {
+      return { ok: false, message: parsed.error };
+    }
+    if (parsed.data.devices.length === 1) {
+      const msg = applyImportedDevices(parsed.data.devices, parsed.data.macros);
+      return { ok: true, message: msg };
+    }
+    setPendingImport({
+      fileName: file.name,
+      devices: parsed.data.devices,
+      macros: parsed.data.macros,
+    });
+    return { ok: true, message: 'Wybierz piloty z pliku, aby dodać je do bazy.' };
+  };
+
+  const handleOpenDatabaseBrowser = (sourceId?: string) => {
+    setDbModalSourceId(sourceId ?? null);
+    setIsDbModalOpen(true);
+  };
+
+  const handleAppendButtons = (
+    targetDeviceId: string,
+    buttonsToAdd: RemoteButton[],
+    sourceName: string
+  ) => {
+    const stamp = Date.now();
+    const cloned = buttonsToAdd.map((b, idx) => ({
+      ...b,
+      id: `impbtn-${stamp}-${idx}`,
+      signal: { ...b.signal, raw: b.signal.raw ? [...b.signal.raw] : undefined },
+      secondarySignal: b.secondarySignal
+        ? {
+            ...b.secondarySignal,
+            raw: b.secondarySignal.raw ? [...b.secondarySignal.raw] : undefined,
+          }
+        : undefined,
+    }));
+    setDevices((prev) =>
+      prev.map((dev) =>
+        dev.id === targetDeviceId ? { ...dev, buttons: [...dev.buttons, ...cloned] } : dev
+      )
+    );
+    const targetName = devices.find((d) => d.id === targetDeviceId)?.name ?? 'pilota';
+    showToast(`Dodano ${cloned.length} kodów z „${sourceName}” do „${targetName}”.`);
   };
 
   const handleResolvedEndpoint = useCallback((url: string) => {
@@ -272,6 +427,70 @@ export default function App() {
     window.localStorage.setItem(STORAGE_KEYS.haptics, JSON.stringify(hapticsEnabled));
   }, [hapticsEnabled]);
 
+  useEffect(() => {
+    window.localStorage.setItem(STORAGE_KEYS.darkMode, JSON.stringify(darkMode));
+    document.documentElement.classList.toggle('dark', darkMode);
+  }, [darkMode]);
+
+  useEffect(() => {
+    window.localStorage.setItem(STORAGE_KEYS.favorites, JSON.stringify(favorites));
+  }, [favorites]);
+
+  useEffect(() => {
+    window.localStorage.setItem(STORAGE_KEYS.editLocked, JSON.stringify(editLocked));
+  }, [editLocked]);
+
+  useEffect(() => {
+    window.localStorage.setItem(STORAGE_KEYS.wakeLock, JSON.stringify(wakeLockEnabled));
+  }, [wakeLockEnabled]);
+
+  useEffect(() => {
+    window.localStorage.setItem(STORAGE_KEYS.irDatabases, JSON.stringify(irDatabases));
+  }, [irDatabases]);
+
+  useEffect(() => {
+    window.localStorage.setItem(STORAGE_KEYS.rooms, JSON.stringify(roomConfigs));
+  }, [roomConfigs]);
+
+  const handleSaveRoom = (room: RoomConfig, previousName?: string) => {
+    setRoomConfigs((prev) => {
+      const exists = prev.some((r) => r.id === room.id);
+      if (exists) {
+        return prev.map((r) => (r.id === room.id ? room : r));
+      }
+      const sameNameIdx = prev.findIndex(
+        (r) => r.name.trim().toLowerCase() === (previousName ?? room.name).trim().toLowerCase()
+      );
+      if (sameNameIdx >= 0) {
+        return prev.map((r, i) => (i === sameNameIdx ? room : r));
+      }
+      return [...prev, room];
+    });
+    if (previousName && previousName.trim() !== room.name.trim()) {
+      const oldLower = previousName.trim().toLowerCase();
+      setDevices((prev) =>
+        prev.map((d) =>
+          d.room.trim().toLowerCase() === oldLower ? { ...d, room: room.name.trim() } : d
+        )
+      );
+      showToast(`Zmieniono nazwę pomieszczenia „${previousName}” → „${room.name}”.`);
+    } else {
+      showToast(
+        room.endpointUrl.trim()
+          ? `Zapisano adres ESP8266 dla „${room.name}”: ${room.endpointUrl}`
+          : `Zapisano pomieszczenie „${room.name}”.`
+      );
+    }
+  };
+
+  const handleDeleteRoom = (roomId: string) => {
+    const target = roomConfigs.find((r) => r.id === roomId);
+    setRoomConfigs((prev) => prev.filter((r) => r.id !== roomId));
+    if (target) {
+      showToast(`Usunięto konfigurację pomieszczenia „${target.name}”.`);
+    }
+  };
+
   const handleAddDevice = (device: RemoteDevice) => {
     setDevices((prev) => [...prev, device]);
   };
@@ -320,8 +539,32 @@ export default function App() {
     setDevices((prev) => prev.map((d) => (d.id === id ? clonedPreset : d)));
   };
 
+  const handleUpdateDevice = (
+    deviceId: string,
+    patch: Partial<Pick<RemoteDevice, 'name' | 'brand' | 'room' | 'category'>>
+  ) => {
+    setDevices((prev) =>
+      prev.map((d) => {
+        if (d.id !== deviceId) return d;
+        const nextCat = patch.category ?? d.category;
+        return {
+          ...d,
+          ...patch,
+          acState:
+            nextCat === 'ac'
+              ? d.acState ?? { power: true, temp: 22, mode: 'Chłodzenie', fan: 'Auto', swing: false }
+              : undefined,
+        };
+      })
+    );
+  };
+
   const handleSaveMacro = (macro: IRMacro) => {
-    setMacros((prev) => [...prev, macro]);
+    setMacros((prev) =>
+      prev.some((m) => m.id === macro.id)
+        ? prev.map((m) => (m.id === macro.id ? macro : m))
+        : [...prev, macro]
+    );
   };
 
   const handleDeleteMacro = (id: string) => {
@@ -333,29 +576,105 @@ export default function App() {
     setRunningMacroId(null);
   };
 
+  const handleReorderDevices = (fromIndex: number, toIndex: number) => {
+    setDevices((prev) => {
+      if (
+        fromIndex < 0 ||
+        toIndex < 0 ||
+        fromIndex >= prev.length ||
+        toIndex >= prev.length ||
+        fromIndex === toIndex
+      ) {
+        return prev;
+      }
+      const next = [...prev];
+      const [moved] = next.splice(fromIndex, 1);
+      next.splice(toIndex, 0, moved);
+      return next;
+    });
+  };
+
+  const handleToggleFavorite = (
+    deviceId: string,
+    buttonId: string,
+    part?: 'primary' | 'secondary'
+  ) => {
+    setFavorites((prev) => {
+      const idx = prev.findIndex(
+        (f) => f.deviceId === deviceId && f.buttonId === buttonId && (f.part ?? 'primary') === (part ?? 'primary')
+      );
+      if (idx >= 0) {
+        return prev.filter((_, i) => i !== idx);
+      }
+      return [...prev, { id: `fav-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`, deviceId, buttonId, part }];
+    });
+  };
+
   const handleRunMacro = async (macro: IRMacro) => {
     if (runningMacroId || macro.steps.length === 0) return;
     macroAbortRef.current = false;
     setRunningMacroId(macro.id);
     hapticMacro(hapticsEnabled);
     try {
-      for (let i = 0; i < macro.steps.length; i++) {
-        if (macroAbortRef.current) break;
-        const step = macro.steps[i];
-        const dev = devices.find((d) => d.id === step.deviceId);
-        const btn = dev?.buttons.find((b) => b.id === step.buttonId);
-        if (dev && btn) {
+      const resolvedSteps = macro.steps
+        .map((step) => {
+          const dev = devices.find((d) => d.id === step.deviceId);
+          const btn = dev?.buttons.find((b) => b.id === step.buttonId);
+          if (!dev || !btn) return null;
           const isSec = step.part === 'secondary' && !!btn.secondarySignal;
           const sig = isSec ? btn.secondarySignal! : btn.signal;
           const lbl =
             btn.role === 'dual'
               ? `${btn.label} ${isSec ? btn.secondaryLabel || '-' : btn.primaryLabel || '+'}`
               : btn.label;
-          await handleSendButton(dev, { ...btn, label: `[Makro] ${lbl}`, signal: sig });
+          return { dev, btn, sig, lbl, delayAfterMs: step.delayAfterMs };
+        })
+        .filter((x): x is NonNullable<typeof x> => x !== null);
+
+      if (resolvedSteps.length === 0) return;
+
+      // Try single-request hardware execution on ESP8266 (/api/macro) only when all steps target the same ESP
+      const uniqueTargets = Array.from(
+        new Set(
+          resolvedSteps.map(
+            (s) => resolveRoomConnection(connection, roomConfigs, s.dev.room).endpointUrl
+          )
+        )
+      );
+      if (connection.mode === 'hardware' && uniqueTargets.length === 1 && resolvedSteps.length <= 16) {
+        const macroConn = resolveRoomConnection(connection, roomConfigs, resolvedSteps[0].dev.room);
+        const hw = await sendEspMacro(
+          macroConn,
+          resolvedSteps.map((s) => ({ signal: s.sig, delayAfterMs: s.delayAfterMs })),
+          apConfig.apIp
+        );
+        if (hw.resolvedUrl && !macroConn.strictEndpoint) handleResolvedEndpoint(hw.resolvedUrl);
+        if (hw.ok) {
+          setLogs((prev) => [
+            {
+              id: `tx-${Date.now()}`,
+              timestamp: new Date().toLocaleTimeString('pl-PL'),
+              deviceName: `ESP8266 Makro (${resolvedSteps[0].dev.room})`,
+              buttonLabel: macro.name,
+              signal: resolvedSteps[0].sig,
+              target: hw.resolvedUrl ?? macroConn.endpointUrl,
+              ok: true,
+              note: `Wykonano na ESP8266 (${hw.executed ?? resolvedSteps.length} krok.)`,
+            },
+            ...prev,
+          ].slice(0, 30));
+          return;
         }
-        if (i + 1 < macro.steps.length && !macroAbortRef.current) {
+      }
+
+      // Fallback: sequential HTTP sends from client
+      for (let i = 0; i < resolvedSteps.length; i++) {
+        if (macroAbortRef.current) break;
+        const s = resolvedSteps[i];
+        await handleSendButton(s.dev, { ...s.btn, label: `[Makro] ${s.lbl}`, signal: s.sig });
+        if (i + 1 < resolvedSteps.length && !macroAbortRef.current) {
           await new Promise<void>((resolve) =>
-            window.setTimeout(resolve, Math.max(150, step.delayAfterMs))
+            window.setTimeout(resolve, Math.max(150, s.delayAfterMs))
           );
         }
       }
@@ -431,11 +750,12 @@ export default function App() {
 
   const handleSendButton = async (device: RemoteDevice, button: RemoteButton) => {
     hapticSend(hapticsEnabled);
-    const res = await sendIrSignal(connection, button.signal, apConfig.apIp);
-    if (res.resolvedUrl) {
+    const targetConn = resolveRoomConnection(connection, roomConfigs, device.room);
+    const res = await sendIrSignal(targetConn, button.signal, apConfig.apIp);
+    if (res.resolvedUrl && !targetConn.strictEndpoint) {
       handleResolvedEndpoint(res.resolvedUrl);
     }
-    const targetUrl = res.resolvedUrl ?? connection.endpointUrl;
+    const targetUrl = res.resolvedUrl ?? targetConn.endpointUrl;
     const entry: TransmissionEntry = {
       id: `tx-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       timestamp: new Date().toLocaleTimeString('pl-PL'),
@@ -499,13 +819,15 @@ export default function App() {
       : 'Połącz z ESP';
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F4F5F7] text-zinc-900">
+    <div className="min-h-screen flex flex-col bg-[#F4F5F7] dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 transition-colors duration-200">
       <TopBar
         activeTab={activeTab}
         onSelectTab={setActiveTab}
         onOpenConnection={() => setIsConnOpen(true)}
         connectionLabel={connectionButtonLabel}
         appMode={appMode}
+        darkMode={darkMode}
+        onToggleDarkMode={() => setDarkMode((v) => !v)}
       />
 
       <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-6 pb-24 md:pb-12">
@@ -515,7 +837,9 @@ export default function App() {
             activeDeviceId={activeDeviceId}
             onSelectDevice={setActiveDeviceId}
             onAddDevice={handleAddDevice}
+            onUpdateDevice={handleUpdateDevice}
             onDeleteDevice={handleDeleteDevice}
+            onReorderDevices={handleReorderDevices}
             onUpdateButton={handleUpdateButton}
             onAddButton={handleAddButton}
             onDeleteButton={handleDeleteButton}
@@ -538,14 +862,26 @@ export default function App() {
             onDuplicateDevice={handleDuplicateDevice}
             onResetDevice={handleResetDevice}
             isPresetDevice={isPresetDevice}
+            onExportDevice={handleExportDevice}
+            onImportRemoteFile={handleImportRemoteFile}
+            onOpenDatabaseBrowser={() => handleOpenDatabaseBrowser()}
             hapticsEnabled={hapticsEnabled}
             onResolvedEndpoint={handleResolvedEndpoint}
+            favorites={favorites}
+            onToggleFavorite={handleToggleFavorite}
+            editLocked={editLocked}
+            onToggleEditLocked={() => setEditLocked((v) => !v)}
+            wakeLockActive={wakeLockActive}
+            roomConfigs={roomConfigs}
+            onSaveRoom={handleSaveRoom}
+            onDeleteRoom={handleDeleteRoom}
           />
         )}
 
         {activeTab === 'learn' && (
           <LearnView
             devices={devices}
+            roomConfigs={roomConfigs}
             connection={connection}
             onAssignSignal={handleAssignLearnedSignal}
             hapticsEnabled={hapticsEnabled}
@@ -565,8 +901,24 @@ export default function App() {
             onExportOfflineHtml={handleExportOfflineHtml}
             onExportBackup={handleExportBackup}
             onImportBackup={handleImportBackup}
+            devices={devices}
+            activeDeviceId={activeDeviceId}
+            onExportDevice={handleExportDevice}
+            onImportRemoteFile={handleImportRemoteFile}
             hapticsEnabled={hapticsEnabled}
             onToggleHaptics={setHapticsEnabled}
+            darkMode={darkMode}
+            onToggleDarkMode={setDarkMode}
+            editLocked={editLocked}
+            onToggleEditLocked={setEditLocked}
+            wakeLockEnabled={wakeLockEnabled}
+            onToggleWakeLock={setWakeLockEnabled}
+            irDatabases={irDatabases}
+            onChangeIrDatabases={setIrDatabases}
+            onOpenDatabaseBrowser={handleOpenDatabaseBrowser}
+            roomConfigs={roomConfigs}
+            onSaveRoom={handleSaveRoom}
+            onDeleteRoom={handleDeleteRoom}
           />
         )}
 
@@ -604,6 +956,39 @@ export default function App() {
         onUpdateEspInfo={setEspInfo}
         apIpFallback={apConfig.apIp}
       />
+
+      <ImportRemoteModal
+        isOpen={!!pendingImport}
+        devices={pendingImport?.devices ?? []}
+        fileName={pendingImport?.fileName ?? ''}
+        onClose={() => setPendingImport(null)}
+        onConfirm={(selected) => {
+          if (!pendingImport) return;
+          const msg = applyImportedDevices(selected, pendingImport.macros);
+          setPendingImport(null);
+          showToast(msg);
+        }}
+      />
+
+      <DatabaseImportModal
+        isOpen={isDbModalOpen}
+        sources={irDatabases}
+        initialSourceId={dbModalSourceId}
+        activeDevice={devices.find((d) => d.id === activeDeviceId) ?? devices[0] ?? null}
+        onImportDevices={(selectedDevices, bundledMacros) => {
+          const msg = applyImportedDevices(selectedDevices, bundledMacros);
+          showToast(msg);
+        }}
+        onAppendButtons={handleAppendButtons}
+        onOpenSettings={() => setActiveTab('ap')}
+        onClose={() => setIsDbModalOpen(false)}
+      />
+
+      {toastMessage && (
+        <div className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 max-w-[90vw] px-4 py-2.5 rounded-xl bg-zinc-900 text-white text-xs font-medium shadow-lg">
+          {toastMessage}
+        </div>
+      )}
 
       <OfflineIndicator />
     </div>

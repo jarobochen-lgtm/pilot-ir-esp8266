@@ -1,4 +1,4 @@
-import { APConfig, RemoteDevice } from '../types/ir';
+import { APConfig, IRMacro, RemoteDevice } from '../types/ir';
 
 function escapeCppString(value: string): string {
   return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
@@ -492,6 +492,68 @@ void handleTimerPost() {
   handleTimerGet();
 }
 
+void handleMacroPost() {
+  sendCorsHeaders();
+  if (!server.hasArg("plain")) {
+    server.send(400, "application/json", "{\\"error\\":\\"Brak JSON\\"}");
+    return;
+  }
+  JsonDocument doc;
+  DeserializationError err = deserializeJson(doc, server.arg("plain"));
+  if (err || !doc["steps"].is<JsonArray>()) {
+    server.send(400, "application/json", "{\\"error\\":\\"Nieprawidlowe makro\\"}");
+    return;
+  }
+  JsonArray steps = doc["steps"].as<JsonArray>();
+  uint8_t total = steps.size();
+  if (total == 0) {
+    server.send(400, "application/json", "{\\"error\\":\\"Puste makro\\"}");
+    return;
+  }
+  if (total > 16) total = 16;
+
+  uint8_t sentCount = 0;
+  for (uint8_t i = 0; i < total; i++) {
+    JsonObject st = steps[i].as<JsonObject>();
+    String proto = st["protocol"] | "NEC";
+    String codeStr = st["code"] | "0x0";
+    uint16_t bits = st["bits"] | 32;
+    uint16_t repeat = st["repeat"] | 1;
+    uint16_t khz = st["khz"] | IR_KHZ;
+    uint16_t rawLen = 0;
+    uint16_t* rawBuf = nullptr;
+    if (st["raw"].is<JsonArray>()) {
+      JsonArray arr = st["raw"].as<JsonArray>();
+      if (arr.size() > 0 && arr.size() <= 512) {
+        rawLen = arr.size();
+        rawBuf = new uint16_t[rawLen];
+        for (uint16_t j = 0; j < rawLen; j++) {
+          rawBuf[j] = arr[j].as<uint16_t>();
+        }
+      }
+    }
+    if (transmitIrSignal(proto, codeStr, bits, repeat, khz, rawBuf, rawLen)) {
+      sentCount++;
+    }
+    if (rawBuf) delete[] rawBuf;
+
+    if (i + 1 < total) {
+      uint32_t waitMs = st["delayAfterMs"] | 500;
+      if (waitMs < 100) waitMs = 100;
+      if (waitMs > 5000) waitMs = 5000;
+      unsigned long startWait = millis();
+      while ((unsigned long)(millis() - startWait) < waitMs) {
+        MDNS.update();
+        yield();
+        delay(10);
+      }
+    }
+  }
+  blinkStatus(1);
+  String out = "{\\"ok\\":true,\\"executed\\":" + String(sentCount) + "}";
+  server.send(200, "application/json", out);
+}
+
 void handleLearnStart() {
   sendCorsHeaders();
   hasCapturedFrame = false;
@@ -595,6 +657,7 @@ void setup() {
   server.on("/", HTTP_GET, []() { server.send_P(200, "text/html", INDEX_HTML); });
   server.on("/api/info", HTTP_GET, handleInfo);
   server.on("/api/send", HTTP_POST, handleSendIR);
+  server.on("/api/macro", HTTP_POST, handleMacroPost);
   server.on("/api/learn/start", HTTP_POST, handleLearnStart);
   server.on("/api/learn", HTTP_GET, handleLearnPoll);
   server.on("/api/timer", HTTP_GET, handleTimerGet);
@@ -604,6 +667,7 @@ void setup() {
   // Obsługa CORS preflight (OPTIONS)
   server.on("/api/info", HTTP_OPTIONS, handleOptions);
   server.on("/api/send", HTTP_OPTIONS, handleOptions);
+  server.on("/api/macro", HTTP_OPTIONS, handleOptions);
   server.on("/api/learn/start", HTTP_OPTIONS, handleOptions);
   server.on("/api/learn", HTTP_OPTIONS, handleOptions);
   server.on("/api/timer", HTTP_OPTIONS, handleOptions);
@@ -632,7 +696,7 @@ void setup() {
   ArduinoOTA.begin();
   Serial.println("[OTA] Aktualizacja HTTP: /update | ArduinoOTA: ir-pilot");
   Serial.println("[HTTP] Serwer uruchomiony na porcie 80");
-  Serial.println("[HTTP] Endpointy: /api/info, /api/send, /api/learn, /api/timer, /api/ap-config, /update");
+  Serial.println("[HTTP] Endpointy: /api/info, /api/send, /api/macro, /api/learn, /api/timer, /api/ap-config, /update");
   Serial.println("========================================");
   blinkStatus(2);
 }
@@ -710,8 +774,13 @@ void loop() {
 `;
 }
 
-export function exportStandaloneHtml(devices: RemoteDevice[], config: APConfig): string {
+export function exportStandaloneHtml(
+  devices: RemoteDevice[],
+  config: APConfig,
+  macros: IRMacro[] = []
+): string {
   const payload = JSON.stringify(devices).replace(/</g, '\\u003c');
+  const macrosPayload = JSON.stringify(macros).replace(/</g, '\\u003c');
   const safeSsid = config.apSsid.replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const safeIp = config.apIp.replace(/[^0-9.a-zA-Z:-]/g, '');
   return `<!DOCTYPE html>
@@ -740,14 +809,20 @@ export function exportStandaloneHtml(devices: RemoteDevice[], config: APConfig):
   .remote{background:#18181b;border-radius:26px;padding:14px;color:#fff}
   .remote-head{display:flex;justify-content:space-between;align-items:center;gap:8px;padding-bottom:10px;margin-bottom:12px;border-bottom:1px solid #27272a}
   .grid{display:grid;grid-template-columns:repeat(12,1fr);gap:8px}
-  .rbtn{min-height:54px;border:0;border-radius:14px;background:#27272a;color:#f4f4f5;font-weight:600;font-size:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:6px 8px;line-height:1.2;word-break:break-word;gap:2px}
-  .rbtn.pwr{background:#ea580c;color:#fff}
+  .rbtn{min-height:54px;border:0;border-radius:14px;background:#27272a;color:#f4f4f5;font-weight:600;font-size:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:6px 8px;line-height:1.2;word-break:break-word;gap:3px}
+  .rbtn.pwr,.rbtn.c-orange{background:#ea580c;color:#fff}
+  .rbtn.c-red{background:#dc2626;color:#fff}
+  .rbtn.c-emerald{background:#059669;color:#fff}
+  .rbtn.c-blue{background:#2563eb;color:#fff}
+  .rbtn.c-violet{background:#7c3aed;color:#fff}
+  .rbtn.c-amber{background:#d97706;color:#18181b}
   .rbtn.spc{background:rgba(9,9,11,0.55);border:1px dashed #52525b;color:#a1a1aa}
   .rbtn.sel{box-shadow:0 0 0 2px #fb923c,0 0 0 4px #18181b}
   .rbtn.swap-target{outline:1px dashed #71717a}
   .rbtn.learn-ready,.dual button.learn-ready{box-shadow:0 0 0 1px rgba(16,185,129,0.55)}
   .rbtn.learn-saved,.dual button.learn-saved{box-shadow:0 0 0 2px #34d399;background:#064e3b;color:#ecfdf5}
   .rbtn .code-pill,.dual button .code-pill{font-family:monospace;font-size:9px;color:#fb923c;background:rgba(9,9,11,0.85);padding:1px 5px;border-radius:6px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .rbtn svg{width:15px;height:15px;flex-shrink:0}
   .w-quarter{grid-column:span 3}.w-third{grid-column:span 4}.w-half{grid-column:span 6}.w-two_thirds{grid-column:span 8}.w-full{grid-column:span 12}
   .h-compact{min-height:44px}.h-normal{min-height:56px}.h-tall{min-height:70px}.h-double{min-height:122px;grid-row:span 2;height:100%}
   .dual{display:flex;gap:4px;padding:4px;background:#27272a;border-radius:14px;align-items:stretch}
@@ -755,8 +830,6 @@ export function exportStandaloneHtml(devices: RemoteDevice[], config: APConfig):
   .dual button{flex:1;min-height:38px;min-width:34px;background:#18181b;color:#fff;border:1px solid #3f3f46;border-radius:10px;padding:4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
   .dual span{font-size:10px;color:#a1a1aa;display:flex;align-items:center;justify-content:center;padding:2px 4px;text-align:center}
   .learn-strip{margin-bottom:12px;background:#09090b;border:1px solid #27272a;border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:8px;font-size:12px}
-  .learn-chips{display:flex;flex-wrap:wrap;gap:4px;padding-top:6px;border-top:1px solid #27272a;align-items:center}
-  .learn-chip{min-height:26px;padding:3px 7px;border-radius:8px;background:#27272a;color:#e4e4e7;border:1px solid #3f3f46;font-size:10px}
   .editor{margin-top:12px;background:#09090b;border:1px solid #27272a;border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:10px}
   .editor label{display:block;font-size:11px;color:#a1a1aa;margin-bottom:4px}
   .editor input,.editor select{background:#18181b;border-color:#3f3f46;color:#fff;min-height:38px;font-size:12px}
@@ -767,8 +840,12 @@ export function exportStandaloneHtml(devices: RemoteDevice[], config: APConfig):
   .seg5{grid-template-columns:repeat(5,1fr)}.seg4{grid-template-columns:repeat(4,1fr)}.seg3{grid-template-columns:repeat(3,1fr)}.seg2{grid-template-columns:1fr 1fr}
   .seg button{min-height:32px;padding:4px 2px;font-size:11px;border:0;background:transparent;color:#a1a1aa;border-radius:7px}
   .seg button.act{background:#ea580c;color:#fff}
+  .swatches{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+  .sw{min-height:26px;width:26px;padding:0;border-radius:999px;border:2px solid #3f3f46}
+  .sw.act{border-color:#fff;box-shadow:0 0 0 2px #ea580c}
+  .extras{display:flex;flex-direction:column;gap:8px}
+  .mac-item{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border:1px solid #e4e4e7;border-radius:12px;background:#fafafa}
   .log{font-size:12px;color:#52525b;padding:0 4px}
-  .muted{font-size:11px;color:#a1a1aa}
   .hidden{display:none}
 </style>
 </head>
@@ -781,11 +858,14 @@ export function exportStandaloneHtml(devices: RemoteDevice[], config: APConfig):
     </div>
     <div class="row">
       <input id="ip" value="http://${safeIp}" placeholder="http://192.168.4.1" style="flex:1;font-family:monospace">
-      <button id="toggleNewDev" type="button" class="btn-muted" style="white-space:nowrap">+ Urządzenie</button>
+      <button id="toggleNewDev" type="button" class="btn-muted" style="white-space:nowrap">+ Pilot</button>
     </div>
     <div class="row">
       <select id="dev" style="flex:1"></select>
+      <button id="expDevBtn" type="button" class="btn-muted" title="Eksportuj pilota JSON" style="white-space:nowrap">Eksport</button>
+      <button id="impDevBtn" type="button" class="btn-muted" title="Importuj pilota JSON" style="white-space:nowrap">Import</button>
       <button id="delDevBtn" type="button" class="btn-danger" style="white-space:nowrap">Usuń</button>
+      <input id="impFile" type="file" accept="application/json,.json" style="display:none">
     </div>
     <form id="newDevForm" class="hidden" style="display:none;flex-direction:column;gap:8px;padding-top:8px;border-top:1px solid #f4f4f5">
       <input id="ndName" type="text" placeholder="Nazwa urządzenia (np. Telewizor)" required>
@@ -821,6 +901,15 @@ export function exportStandaloneHtml(devices: RemoteDevice[], config: APConfig):
     <div id="editor" class="editor hidden" style="display:none"></div>
   </div>
 
+  <div id="extrasBox" class="extras">
+    <div class="row">
+      <button id="toggleMacrosBtn" type="button" style="flex:1">Makra (0)</button>
+      <button id="toggleTimerBtn" type="button" style="flex:1">Timer uśpienia</button>
+    </div>
+    <div id="macrosPanel" class="card hidden" style="display:none;flex-direction:column;gap:8px"></div>
+    <div id="timerPanel" class="card hidden" style="display:none;flex-direction:column;gap:8px"></div>
+  </div>
+
   <div class="bar" style="padding:0 2px">
     <div id="log" class="log">Gotowy do nadawania.</div>
     <button id="resetBtn" type="button" class="btn-muted" style="min-height:32px;font-size:11px;padding:4px 8px">Resetuj układ</button>
@@ -828,17 +917,61 @@ export function exportStandaloneHtml(devices: RemoteDevice[], config: APConfig):
 </div>
 <script>
 var SEED=${payload};
+var SEED_MACROS=${macrosPayload};
 var KEY_DEV='ir_offline_devices_v1';
+var KEY_MAC='ir_offline_macros_v1';
 var KEY_ACT='ir_offline_active_v1';
 var KEY_IP='ir_offline_ip_v1';
-var PROTOS=['NEC','SAMSUNG','SONY','RC5','RC6','LG','PANASONIC','PIONEER','RAW'];
+var PROTOS=['NEC','SAMSUNG','SONY','RC5','RC6','LG','PANASONIC','PIONEER','JVC','SHARP','DENON','RAW'];
+var COLORS=[
+  ['default','#27272a','Domyślny'],
+  ['orange','#ea580c','Pomarańcz'],
+  ['red','#dc2626','Czerwony'],
+  ['emerald','#059669','Zielony'],
+  ['blue','#2563eb','Niebieski'],
+  ['violet','#7c3aed','Fiolet'],
+  ['amber','#d97706','Bursztyn']
+];
+var ICON_PATHS={
+  power:'<path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/>',
+  tv:'<rect width="20" height="15" x="2" y="7" rx="2"/><polyline points="17 2 12 7 7 2"/>',
+  radio:'<path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><circle cx="12" cy="12" r="2"/><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/>',
+  speaker:'<rect width="16" height="20" x="4" y="2" rx="2"/><circle cx="12" cy="14" r="4"/><line x1="12" x2="12.01" y1="6" y2="6"/>',
+  lightbulb:'<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/>',
+  music:'<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+  disc:'<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="2"/>',
+  volume:'<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>',
+  star:'<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>',
+  flame:'<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>',
+  moon:'<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+  home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>',
+  play:'<polygon points="6 3 20 12 6 21 6 3"/>',
+  pause:'<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>',
+  stop:'<rect width="14" height="14" x="5" y="5" rx="2"/>',
+  'skip-back':'<polygon points="19 20 9 12 19 4 19 20"/><line x1="5" x2="5" y1="19" y2="5"/>',
+  'skip-forward':'<polygon points="5 4 15 12 5 20 5 4"/><line x1="19" x2="19" y1="5" y2="19"/>',
+  settings:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M4.93 4.93l2.12 2.12m9.9 9.9 2.12 2.12M2 12h3m14 0h3M4.93 19.07l2.12-2.12m9.9-9.9 2.12-2.12"/>',
+  wifi:'<path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" x2="12.01" y1="20" y2="20"/>',
+  zap:'<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>',
+  macro:'<path d="m16 11 5-3v8l-5-3"/><rect width="14" height="12" x="2" y="6" rx="2"/>',
+  timer:'<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/><path d="M9 2h6"/>',
+  timer_cancel:'<path d="M10 2h4"/><path d="m2 2 20 20"/><path d="M7.4 7.4A8 8 0 0 0 12 21a8 8 0 0 0 5.6-2.4"/><path d="M12 5a8 8 0 0 1 7.6 10.5"/>'
+};
+var ICON_LIST=['none','power','tv','radio','speaker','lightbulb','music','disc','volume','star','flame','moon','home','play','pause','stop','skip-back','skip-forward','settings','wifi','zap'];
 
 function clone(x){return JSON.parse(JSON.stringify(x));}
-function loadDevices(){
-  try{var r=localStorage.getItem(KEY_DEV);if(r){var p=JSON.parse(r);if(Array.isArray(p)&&p.length)return p;}}catch(e){}
-  return clone(SEED);
+function svgIcon(name){
+  var p=ICON_PATHS[name];
+  if(!p)return '';
+  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+p+'</svg>';
 }
-var devices=loadDevices();
+function loadJson(key,fallback){
+  try{var r=localStorage.getItem(key);if(r){var p=JSON.parse(r);if(Array.isArray(p))return p;}}catch(e){}
+  return clone(fallback);
+}
+var devices=loadJson(KEY_DEV,SEED);
+if(!devices.length)devices=clone(SEED);
+var macros=loadJson(KEY_MAC,SEED_MACROS);
 var activeId=localStorage.getItem(KEY_ACT)||devices[0].id;
 if(!devices.some(function(d){return d.id===activeId;}))activeId=devices[0].id;
 
@@ -854,6 +987,10 @@ var learnBtn=document.getElementById('learnBtn');
 var editBtn=document.getElementById('editBtn');
 var delDevBtn=document.getElementById('delDevBtn');
 var newDevForm=document.getElementById('newDevForm');
+var macrosPanel=document.getElementById('macrosPanel');
+var timerPanel=document.getElementById('timerPanel');
+var toggleMacrosBtn=document.getElementById('toggleMacrosBtn');
+var toggleTimerBtn=document.getElementById('toggleTimerBtn');
 var editMode=false;
 var learnMode=false;
 var learnListening=false;
@@ -865,6 +1002,10 @@ var learnNotice='';
 var lastAssignedKey=null;
 var selectedBtnId='';
 var swapSourceId=null;
+var extraTab='none';
+var confirmDelId=null;
+var runningMacro=false;
+var timerMinutes=30;
 
 try{var savedIp=localStorage.getItem(KEY_IP);if(savedIp)ipInput.value=savedIp;}catch(e){}
 ipInput.onchange=function(){try{localStorage.setItem(KEY_IP,ipInput.value);}catch(e){}};
@@ -872,11 +1013,15 @@ ipInput.onchange=function(){try{localStorage.setItem(KEY_IP,ipInput.value);}catc
 function saveState(){
   try{
     localStorage.setItem(KEY_DEV,JSON.stringify(devices));
+    localStorage.setItem(KEY_MAC,JSON.stringify(macros));
     localStorage.setItem(KEY_ACT,activeId);
   }catch(e){}
 }
 function getActiveDevice(){
   return devices.find(function(d){return d.id===activeId;})||devices[0];
+}
+function isNonIrRole(role){
+  return role==='spacer'||role==='macro'||role==='timer'||role==='timer_cancel';
 }
 function baseUrl(){
   return ipInput.value.replace(/\\/+$/,'');
@@ -890,6 +1035,67 @@ async function fire(lbl,sig){
     logEl.textContent='Brak połączenia z '+url+' ('+lbl+': '+sig.code+')';
   }
 }
+async function runMacro(mac){
+  if(!mac||runningMacro||!mac.steps||!mac.steps.length)return;
+  runningMacro=true;
+  logEl.textContent='Uruchamiam makro: '+mac.name+'...';
+  try{
+    for(var i=0;i<mac.steps.length;i++){
+      var st=mac.steps[i];
+      var dev=devices.find(function(x){return x.id===st.deviceId;});
+      var btn=dev&&dev.buttons.find(function(x){return x.id===st.buttonId;});
+      if(dev&&btn){
+        var sig=(st.part==='secondary'&&btn.secondarySignal)?btn.secondarySignal:btn.signal;
+        await fire('[Makro] '+btn.label,sig);
+      }
+      if(i+1<mac.steps.length){
+        await new Promise(function(res){setTimeout(res,Math.max(150,st.delayAfterMs||700));});
+      }
+    }
+    logEl.textContent='Zakończono makro: '+mac.name;
+  }finally{runningMacro=false;}
+}
+async function startTimerReq(minutes,targetLabel,sig){
+  var url=baseUrl()+'/api/timer';
+  var secs=Math.max(1,Math.round(minutes))*60;
+  try{
+    var body=Object.assign({seconds:secs,label:targetLabel},sig);
+    var r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    logEl.textContent=r.ok?'Timer ustawiony na '+minutes+' min → '+targetLabel:'Błąd timera HTTP '+r.status;
+  }catch(e){
+    logEl.textContent='Brak połączenia z '+url+' (timer '+minutes+' min)';
+  }
+}
+async function cancelTimerReq(){
+  var url=baseUrl()+'/api/timer';
+  try{
+    var r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cancel:true})});
+    logEl.textContent=r.ok?'Anulowano timer uśpienia.':'Błąd anulowania timera HTTP '+r.status;
+  }catch(e){
+    logEl.textContent='Brak połączenia z '+url+' (anuluj sen)';
+  }
+}
+async function handleButtonPress(d,b){
+  if(b.role==='macro'){
+    var mac=macros.find(function(m){return m.id===b.macroId;});
+    if(!mac){logEl.textContent='Brak przypisanego makra — otwórz Edytuj.';return;}
+    await runMacro(mac);
+    return;
+  }
+  if(b.role==='timer_cancel'){
+    await cancelTimerReq();
+    return;
+  }
+  if(b.role==='timer'){
+    var mins=Math.max(1,Math.round(b.timerMinutes||30));
+    var tBtn=d.buttons.find(function(x){return x.id===b.timerTargetButtonId;})||d.buttons.find(function(x){return x.role==='power';})||d.buttons.find(function(x){return !isNonIrRole(x.role);});
+    if(!tBtn){logEl.textContent='Brak przycisku docelowego dla timera.';return;}
+    var sig=(b.timerTargetPart==='secondary'&&tBtn.secondarySignal)?tBtn.secondarySignal:tBtn.signal;
+    await startTimerReq(mins,d.name+': '+tBtn.label,sig);
+    return;
+  }
+  await fire(b.label,b.signal);
+}
 function stopLearnPolling(){
   if(learnTimer){clearInterval(learnTimer);learnTimer=null;}
   learnListening=false;
@@ -898,18 +1104,11 @@ async function startLearnLoop(preserveNotice){
   stopLearnPolling();
   var url=baseUrl();
   learnListening=true;
-  if(!preserveNotice){
-    learnNotice='Nasłuch ESP8266... skieruj oryginalny pilot w odbiornik.';
-  }
+  if(!preserveNotice)learnNotice='Nasłuch ESP8266... skieruj oryginalny pilot w odbiornik.';
   renderLearnHeaderAndStrip();
   try{
     var start=await fetch(url+'/api/learn/start',{method:'POST'});
-    if(!start.ok){
-      learnListening=false;
-      learnNotice='Błąd /api/learn/start ('+start.status+'). Sprawdź IP ESP.';
-      renderLearnHeaderAndStrip();
-      return;
-    }
+    if(!start.ok){learnListening=false;learnNotice='Błąd /api/learn/start ('+start.status+'). Sprawdź IP ESP.';renderLearnHeaderAndStrip();return;}
     var inFlight=false;
     learnTimer=setInterval(async function(){
       if(!learnMode){stopLearnPolling();return;}
@@ -971,6 +1170,68 @@ function renderDevicesSelect(){
     devSel.appendChild(o);
   });
   delDevBtn.disabled=devices.length<=1;
+  delDevBtn.textContent=confirmDelId===activeId?'Potwierdź':'Usuń';
+}
+function renderExtras(){
+  toggleMacrosBtn.textContent='Makra ('+macros.length+')';
+  toggleMacrosBtn.className=extraTab==='macros'?'btn-dark':'';
+  toggleTimerBtn.className=extraTab==='timer'?'btn-dark':'';
+  if(extraTab==='macros'){
+    macrosPanel.style.display='flex';
+    macrosPanel.innerHTML='';
+    if(!macros.length){
+      var em=document.createElement('div');
+      em.style.cssText='font-size:12px;color:#71717a';
+      em.textContent='Brak zapisanych makr.';
+      macrosPanel.appendChild(em);
+    }else{
+      macros.forEach(function(m){
+        var row=document.createElement('div');row.className='mac-item';
+        var info=document.createElement('div');info.style.cssText='min-width:0;flex:1';
+        var nm=document.createElement('div');nm.style.cssText='font-size:12px;font-weight:700';nm.textContent=m.name;
+        var st=document.createElement('div');st.style.cssText='font-size:11px;color:#71717a';st.textContent=m.steps.length+' krok.';
+        info.appendChild(nm);info.appendChild(st);
+        var go=document.createElement('button');go.type='button';go.className='btn-dark';go.textContent='Uruchom';
+        go.style.minHeight='34px';
+        go.onclick=function(){runMacro(m);};
+        row.appendChild(info);row.appendChild(go);macrosPanel.appendChild(row);
+      });
+    }
+  }else{
+    macrosPanel.style.display='none';
+  }
+  if(extraTab==='timer'){
+    timerPanel.style.display='flex';
+    timerPanel.innerHTML='';
+    var d=getActiveDevice();
+    var tOpts=d.buttons.filter(function(b){return !isNonIrRole(b.role);});
+    var sel=document.createElement('select');
+    tOpts.forEach(function(b){var o=document.createElement('option');o.value=b.id;o.textContent=d.name+' · '+b.label;if(b.role==='power')o.selected=true;sel.appendChild(o);});
+    timerPanel.appendChild(sel);
+    var quick=document.createElement('div');quick.className='row';
+    [15,30,60,90].forEach(function(m){
+      var qb=document.createElement('button');qb.type='button';qb.className='btn-muted';qb.style.flex='1';qb.textContent=m+'m';
+      qb.onclick=function(){
+        var tb=tOpts.find(function(x){return x.id===sel.value;})||tOpts[0];
+        if(tb)startTimerReq(m,d.name+': '+tb.label,tb.signal);
+      };
+      quick.appendChild(qb);
+    });
+    timerPanel.appendChild(quick);
+    var crow=document.createElement('div');crow.className='row';
+    var minIn=document.createElement('input');minIn.type='number';minIn.min=1;minIn.value=timerMinutes;minIn.style.width='84px';
+    minIn.onchange=function(){timerMinutes=Math.max(1,Number(minIn.value)||30);};
+    var setB=document.createElement('button');setB.type='button';setB.className='btn-accent';setB.style.flex='1';setB.textContent='Ustaw';
+    setB.onclick=function(){
+      var tb=tOpts.find(function(x){return x.id===sel.value;})||tOpts[0];
+      if(tb)startTimerReq(timerMinutes,d.name+': '+tb.label,tb.signal);
+    };
+    var canB=document.createElement('button');canB.type='button';canB.className='btn-danger';canB.textContent='Anuluj sen';
+    canB.onclick=function(){cancelTimerReq();};
+    crow.appendChild(minIn);crow.appendChild(setB);crow.appendChild(canB);timerPanel.appendChild(crow);
+  }else{
+    timerPanel.style.display='none';
+  }
 }
 
 function createTemplateButtons(tpl,prefix){
@@ -1036,19 +1297,16 @@ function renderEditor(){
     swapB.textContent=swapSourceId===btn.id?'Wybierz cel':'Zamień';
     swapB.onclick=function(){swapSourceId=swapSourceId===btn.id?null:btn.id;render();};
     top.appendChild(swapB);
-
     var leftB=document.createElement('button');leftB.type='button';leftB.textContent='←';leftB.disabled=idx<=0;
     leftB.style.cssText='background:#27272a;color:#fff;border-color:#3f3f46;min-width:36px';
     leftB.onclick=function(){var t=d.buttons[idx-1];d.buttons[idx-1]=btn;d.buttons[idx]=t;saveState();render();};
     top.appendChild(leftB);
-
     var rightB=document.createElement('button');rightB.type='button';rightB.textContent='→';rightB.disabled=idx>=d.buttons.length-1;
     rightB.style.cssText='background:#27272a;color:#fff;border-color:#3f3f46;min-width:36px';
     rightB.onclick=function(){var t=d.buttons[idx+1];d.buttons[idx+1]=btn;d.buttons[idx]=t;saveState();render();};
     top.appendChild(rightB);
     editorEl.appendChild(top);
 
-    // Szerokość
     var wWrap=document.createElement('div');
     var wLbl=document.createElement('label');wLbl.textContent='Szerokość';wWrap.appendChild(wLbl);
     var wSeg=document.createElement('div');wSeg.className='seg seg5';
@@ -1060,7 +1318,6 @@ function renderEditor(){
     });
     wWrap.appendChild(wSeg);editorEl.appendChild(wWrap);
 
-    // Wysokość
     var hWrap=document.createElement('div');
     var hLbl=document.createElement('label');hLbl.textContent='Wysokość';hWrap.appendChild(hLbl);
     var hOpts=[['compact','Mały'],['normal','Średni'],['tall','Duży']];
@@ -1074,7 +1331,57 @@ function renderEditor(){
     });
     hWrap.appendChild(hSeg);editorEl.appendChild(hWrap);
 
-    if(btn.role==='dual'){
+    if(btn.role!=='spacer'&&btn.role!=='dual'){
+      var cWrap=document.createElement('div');
+      var cLbl=document.createElement('label');cLbl.textContent='Kolor i ikona';cWrap.appendChild(cLbl);
+      var swRow=document.createElement('div');swRow.className='swatches';
+      COLORS.forEach(function(c){
+        var sw=document.createElement('button');sw.type='button';sw.title=c[2];
+        sw.className='sw'+((btn.color||'default')===c[0]?' act':'');
+        sw.style.background=c[1];
+        sw.onclick=function(){btn.color=c[0]==='default'?undefined:c[0];if(c[0]!=='default')btn.accent=false;saveState();render();};
+        swRow.appendChild(sw);
+      });
+      var icSel=document.createElement('select');icSel.style.cssText='flex:1;min-width:110px;min-height:32px;padding:4px 8px';
+      ICON_LIST.forEach(function(ic){
+        var o=document.createElement('option');o.value=ic;o.textContent=ic==='none'?'Ikona: domyślna':'Ikona: '+ic;
+        if((btn.customIcon||'none')===ic)o.selected=true;icSel.appendChild(o);
+      });
+      icSel.onchange=function(){btn.customIcon=icSel.value;saveState();renderGridOnly();};
+      swRow.appendChild(icSel);cWrap.appendChild(swRow);editorEl.appendChild(cWrap);
+    }
+
+    if(btn.role==='macro'){
+      var mBox=document.createElement('div');mBox.className='subbox';
+      var mLbl=document.createElement('label');mLbl.textContent='Przypisane makro';mBox.appendChild(mLbl);
+      if(!macros.length){
+        var mEmpty=document.createElement('div');mEmpty.style.cssText='font-size:11px;color:#a1a1aa';mEmpty.textContent='Brak makr w tym pliku.';mBox.appendChild(mEmpty);
+      }else{
+        var mSel=document.createElement('select');
+        macros.forEach(function(m){var o=document.createElement('option');o.value=m.id;o.textContent=m.name+' ('+m.steps.length+' krok.)';if(m.id===btn.macroId)o.selected=true;mSel.appendChild(o);});
+        mSel.onchange=function(){btn.macroId=mSel.value;var f=macros.find(function(x){return x.id===mSel.value;});if(f&&!btn.label)btn.label=f.name;saveState();renderGridOnly();};
+        mBox.appendChild(mSel);
+      }
+      editorEl.appendChild(mBox);
+    }else if(btn.role==='timer'){
+      var tBox=document.createElement('div');tBox.className='subbox';
+      var tRow=document.createElement('div');tRow.className='g2';
+      var tmIn=document.createElement('input');tmIn.type='number';tmIn.min=1;tmIn.max=1440;tmIn.value=btn.timerMinutes||30;
+      tmIn.oninput=function(){btn.timerMinutes=Math.max(1,Number(tmIn.value)||30);saveState();};
+      var tgtSel=document.createElement('select');
+      d.buttons.filter(function(x){return !isNonIrRole(x.role);}).forEach(function(x){
+        var o=document.createElement('option');o.value=x.id;o.textContent=x.label;if(x.id===btn.timerTargetButtonId)o.selected=true;tgtSel.appendChild(o);
+      });
+      tgtSel.onchange=function(){btn.timerTargetButtonId=tgtSel.value;saveState();};
+      tRow.appendChild(tmIn);tRow.appendChild(tgtSel);tBox.appendChild(tRow);
+      var tHint=document.createElement('div');tHint.style.cssText='font-size:10px;color:#a1a1aa';tHint.textContent='Lewa: minuty · Prawa: przycisk wysyłany po odliczaniu.';
+      tBox.appendChild(tHint);editorEl.appendChild(tBox);
+    }else if(btn.role==='timer_cancel'){
+      var tcBox=document.createElement('div');tcBox.className='subbox';
+      tcBox.style.cssText='font-size:11px;color:#fca5a5';
+      tcBox.textContent='Natychmiast zatrzymuje aktywny timer uśpienia w ESP8266.';
+      editorEl.appendChild(tcBox);
+    }else if(btn.role==='dual'){
       var oriWrap=document.createElement('div');
       var oriLbl=document.createElement('label');oriLbl.textContent='Układ podwójnego';oriWrap.appendChild(oriLbl);
       var oriSeg=document.createElement('div');oriSeg.className='seg seg2';
@@ -1087,31 +1394,22 @@ function renderEditor(){
       oriWrap.appendChild(oriSeg);editorEl.appendChild(oriWrap);
 
       if(!btn.secondarySignal)btn.secondarySignal={protocol:btn.signal.protocol,code:'0x0',bits:32};
-      [
-        {title:'Przycisk 1',isSec:false},
-        {title:'Przycisk 2',isSec:true}
-      ].forEach(function(part){
+      [{title:'Przycisk 1',isSec:false},{title:'Przycisk 2',isSec:true}].forEach(function(part){
         var sig=part.isSec?btn.secondarySignal:btn.signal;
         var box=document.createElement('div');box.className='subbox';
         var hdr=document.createElement('div');hdr.className='bar';
         var t=document.createElement('span');t.style.cssText='font-size:12px;font-weight:600;color:#f4f4f5';t.textContent=part.title;
         var lrn=document.createElement('button');lrn.type='button';lrn.textContent='Przechwyć z ESP';
         lrn.style.cssText='min-height:30px;padding:4px 8px;font-size:11px;background:#27272a;color:#fb923c;border-color:#3f3f46';
-        lrn.onclick=function(){learnFromEsp(function(cap){
-          if(part.isSec)btn.secondarySignal=cap;else btn.signal=cap;
-          saveState();render();
-        });};
+        lrn.onclick=function(){learnFromEsp(function(cap){if(part.isSec)btn.secondarySignal=cap;else btn.signal=cap;saveState();render();});};
         hdr.appendChild(t);hdr.appendChild(lrn);box.appendChild(hdr);
-
         var r1=document.createElement('div');r1.className='g2';
         var sIn=document.createElement('input');sIn.value=part.isSec?(btn.secondaryLabel||'-'):(btn.primaryLabel||'+');
-        sIn.placeholder='Symbol';
         sIn.oninput=function(){if(part.isSec)btn.secondaryLabel=sIn.value;else btn.primaryLabel=sIn.value;saveState();renderGridOnly();};
         var pSel=mkProtoSelect(sig.protocol,function(v){sig.protocol=v;saveState();});
         r1.appendChild(sIn);r1.appendChild(pSel);box.appendChild(r1);
-
         var r2=document.createElement('div');r2.className='g3';
-        var cIn=document.createElement('input');cIn.value=sig.code;cIn.style.fontFamily='monospace';cIn.placeholder='0x...';
+        var cIn=document.createElement('input');cIn.value=sig.code;cIn.style.fontFamily='monospace';
         cIn.oninput=function(){sig.code=cIn.value;saveState();};
         var bIn=document.createElement('input');bIn.type='number';bIn.value=sig.bits||32;bIn.style.fontFamily='monospace';
         bIn.oninput=function(){sig.bits=Number(bIn.value)||32;saveState();};
@@ -1126,31 +1424,21 @@ function renderEditor(){
       lrnS.style.cssText='min-height:30px;padding:4px 8px;font-size:11px;background:#27272a;color:#fb923c;border-color:#3f3f46';
       lrnS.onclick=function(){learnFromEsp(function(cap){btn.signal=cap;saveState();render();});};
       hdrS.appendChild(tS);hdrS.appendChild(lrnS);boxS.appendChild(hdrS);
-
       var gS=document.createElement('div');gS.className='g2';
       var pS=mkProtoSelect(btn.signal.protocol,function(v){btn.signal.protocol=v;saveState();});
       var bS=document.createElement('input');bS.type='number';bS.value=btn.signal.bits||32;bS.style.fontFamily='monospace';
       bS.oninput=function(){btn.signal.bits=Number(bS.value)||32;saveState();};
       gS.appendChild(pS);gS.appendChild(bS);boxS.appendChild(gS);
-
-      var cS=document.createElement('input');cS.value=btn.signal.code;cS.style.fontFamily='monospace';cS.placeholder='Kod HEX (np. 0x20DF10EF)';
+      var cS=document.createElement('input');cS.value=btn.signal.code;cS.style.fontFamily='monospace';cS.placeholder='Kod HEX';
       cS.oninput=function(){btn.signal.code=cS.value;saveState();};
       boxS.appendChild(cS);
-
-      var accBtn=document.createElement('button');accBtn.type='button';
-      var isAcc=btn.accent!==undefined?btn.accent:(btn.role==='power');
-      accBtn.textContent=isAcc?'Kolor wyróżniony: WŁ':'Wyróżnij przycisk kolorem';
-      accBtn.style.cssText=isAcc?'background:#431407;color:#fb923c;border-color:#ea580c':'background:#27272a;color:#d4d4d8;border-color:#3f3f46';
-      accBtn.onclick=function(){btn.accent=!isAcc;saveState();render();};
-      boxS.appendChild(accBtn);
       editorEl.appendChild(boxS);
     }
   }
 
-  // Pasek szybkiego dodawania i usuwania
   var actions=document.createElement('div');actions.className='row-wrap';
   function mkAdd(txt,cls,fn){
-    var b=document.createElement('button');b.type='button';b.textContent=txt;b.className=cls;b.style.flex='1';
+    var b=document.createElement('button');b.type='button';b.textContent=txt;b.className=cls;b.style.flex='1';b.style.minHeight='34px';b.style.fontSize='11px';
     b.onclick=fn;actions.appendChild(b);
   }
   mkAdd('+ Przycisk','btn-muted',function(){
@@ -1165,8 +1453,22 @@ function renderEditor(){
     var nb={id:'spc-'+Date.now(),label:'Puste pole',role:'spacer',width:'third',height:'normal',signal:{protocol:'NEC',code:'0x0',bits:0}};
     d.buttons.push(nb);selectedBtnId=nb.id;saveState();render();
   });
+  mkAdd('+ Makro','btn-muted',function(){
+    var firstM=macros[0];
+    var nb={id:'macbtn-'+Date.now(),label:firstM?firstM.name:'Makro',role:'macro',width:'half',height:'normal',color:'violet',macroId:firstM?firstM.id:undefined,signal:{protocol:'NEC',code:'0x0',bits:0}};
+    d.buttons.push(nb);selectedBtnId=nb.id;saveState();render();
+  });
+  mkAdd('+ Timer','btn-muted',function(){
+    var pBtn=d.buttons.find(function(x){return x.role==='power';})||d.buttons.find(function(x){return !isNonIrRole(x.role);});
+    var nb={id:'tmrbtn-'+Date.now(),label:'Sen 30 min',role:'timer',width:'half',height:'normal',color:'blue',timerMinutes:30,timerTargetButtonId:pBtn?pBtn.id:undefined,signal:{protocol:'NEC',code:'0x0',bits:0}};
+    d.buttons.push(nb);selectedBtnId=nb.id;saveState();render();
+  });
+  mkAdd('+ Anuluj sen','btn-muted',function(){
+    var nb={id:'tmrcancel-'+Date.now(),label:'Anuluj sen',role:'timer_cancel',width:'half',height:'normal',color:'red',signal:{protocol:'NEC',code:'0x0',bits:0}};
+    d.buttons.push(nb);selectedBtnId=nb.id;saveState();render();
+  });
   if(btn&&d.buttons.length>1){
-    var del=document.createElement('button');del.type='button';del.textContent='Usuń';del.className='btn-danger';
+    var del=document.createElement('button');del.type='button';del.textContent='Usuń przycisk';del.className='btn-danger';del.style.minHeight='34px';del.style.fontSize='11px';
     del.onclick=function(){
       d.buttons=d.buttons.filter(function(x){return x.id!==btn.id;});
       selectedBtnId=d.buttons[0]?d.buttons[0].id:'';
@@ -1240,6 +1542,7 @@ function renderLearnHeaderAndStrip(){
 }
 
 function assignCapturedToButton(btn,part){
+  if(isNonIrRole(btn.role))return;
   if(!capturedSig){
     hoveredInfo={label:btn.role==='dual'?(btn.label+' '+(part==='secondary'?(btn.secondaryLabel||'-'):(btn.primaryLabel||'+'))):btn.label,signal:(part==='secondary'&&btn.secondarySignal)?btn.secondarySignal:btn.signal};
     learnNotice='Najpierw odbierz sygnał z ESP8266 (kliknij Nasłuchuj).';
@@ -1248,11 +1551,8 @@ function assignCapturedToButton(btn,part){
   }
   var sigCopy={protocol:capturedSig.protocol,code:capturedSig.code,bits:capturedSig.bits||32};
   if(capturedSig.raw)sigCopy.raw=capturedSig.raw.slice();
-  if(btn.role==='dual'&&part==='secondary'){
-    btn.secondarySignal=sigCopy;
-  }else{
-    btn.signal=sigCopy;
-  }
+  if(btn.role==='dual'&&part==='secondary')btn.secondarySignal=sigCopy;
+  else btn.signal=sigCopy;
   saveState();
   var key=btn.role==='dual'?(btn.id+'::'+part):btn.id;
   var pTxt=btn.role==='dual'?' ('+(part==='secondary'?(btn.secondaryLabel||'-'):(btn.primaryLabel||'+'))+')':'';
@@ -1284,16 +1584,12 @@ function renderGridOnly(){
     var wCls='w-'+(b.width||'third');
     var hCls='h-'+(b.height||'normal');
     if(b.role==='spacer'&&!editMode){
-      var sp=document.createElement('div');
-      sp.className=wCls+' '+hCls;
-      btnsEl.appendChild(sp);
-      return;
+      var sp=document.createElement('div');sp.className=wCls+' '+hCls;btnsEl.appendChild(sp);return;
     }
     var isDual=b.role==='dual'&&b.secondarySignal;
     if(isDual&&!editMode){
       var box=document.createElement('div');
       box.className='dual '+(b.dualOrientation==='horizontal'?'h':'v')+' '+wCls+(b.height==='double'?' h-double':' '+(b.dualOrientation==='horizontal'?hCls:''));
-
       function mkHalf(part,lbl,sig){
         var k=b.id+'::'+part;
         var hb=document.createElement('button');hb.type='button';
@@ -1310,36 +1606,40 @@ function renderGridOnly(){
           hb.onmouseleave=function(){setHoverInfo(null,'',null);};
           hb.onfocus=function(){setHoverInfo(k,b.label+' ('+lbl+')',sig);};
         }
-        hb.onclick=function(){
-          if(learnMode){assignCapturedToButton(b,part);return;}
-          fire(b.label+' '+lbl,sig);
-        };
+        hb.onclick=function(){if(learnMode){assignCapturedToButton(b,part);return;}fire(b.label+' '+lbl,sig);};
         return hb;
       }
-
-      var b1=mkHalf('primary',b.primaryLabel||'+',b.signal);
-      var mid=document.createElement('span');mid.textContent=b.label;
-      var b2=mkHalf('secondary',b.secondaryLabel||'-',b.secondarySignal);
-      box.appendChild(b1);box.appendChild(mid);box.appendChild(b2);
-      btnsEl.appendChild(box);
-      return;
+      box.appendChild(mkHalf('primary',b.primaryLabel||'+',b.signal));
+      var mid=document.createElement('span');mid.textContent=b.label;box.appendChild(mid);
+      box.appendChild(mkHalf('secondary',b.secondaryLabel||'-',b.secondarySignal));
+      btnsEl.appendChild(box);return;
     }
     var el=document.createElement('button');el.type='button';
     var cls='rbtn '+wCls+' '+(isDual&&b.height==='double'?'h-double':hCls);
     if(b.role==='spacer')cls+=' spc';
+    else if(b.color&&b.color!=='default')cls+=' c-'+b.color;
     else if(b.accent||b.role==='power')cls+=' pwr';
+    else if(b.role==='macro')cls+=' c-violet';
+    else if(b.role==='timer')cls+=' c-blue';
+    else if(b.role==='timer_cancel')cls+=' c-red';
     if(editMode&&b.id===selectedBtnId)cls+=' sel';
     if(editMode&&swapSourceId&&swapSourceId!==b.id)cls+=' swap-target';
-    if(learnMode&&!editMode&&b.role!=='spacer'){
+    var learnable=!isNonIrRole(b.role);
+    if(learnMode&&!editMode&&learnable){
       if(lastAssignedKey===b.id)cls+=' learn-saved';
       else if(capturedSig)cls+=' learn-ready';
       el.title=b.label+': '+b.signal.protocol+' '+b.signal.code+' ('+(b.signal.bits||32)+'b)';
     }
     el.className=cls;
+    var icName=(b.customIcon&&b.customIcon!=='none')?b.customIcon:(b.role==='macro'||b.role==='timer'||b.role==='timer_cancel'||b.role==='power'?b.role:'');
+    if(icName&&ICON_PATHS[icName]&&b.role!=='spacer'){
+      var icWrap=document.createElement('span');icWrap.style.cssText='display:inline-flex;align-items:center';icWrap.innerHTML=svgIcon(icName);
+      el.appendChild(icWrap);
+    }
     var txtSpan=document.createElement('span');
     txtSpan.textContent=isDual?(b.label+' ('+(b.primaryLabel||'+')+'/'+(b.secondaryLabel||'-')+')'):b.label;
     el.appendChild(txtSpan);
-    if(learnMode&&!editMode&&b.role!=='spacer'){
+    if(learnMode&&!editMode&&learnable){
       var pill=document.createElement('span');pill.className='code-pill';pill.setAttribute('data-code-key',b.id);
       pill.textContent=b.signal.code;pill.style.display=(hoveredKey===b.id)?'inline-block':'none';
       el.appendChild(pill);
@@ -1348,8 +1648,8 @@ function renderGridOnly(){
       el.onfocus=function(){setHoverInfo(b.id,b.label,b.signal);};
     }
     el.onclick=function(){
-      if(learnMode&&!editMode){assignCapturedToButton(b,'primary');return;}
-      if(!editMode){fire(b.label,b.signal);return;}
+      if(learnMode&&!editMode){if(learnable)assignCapturedToButton(b,'primary');return;}
+      if(!editMode){handleButtonPress(d,b);return;}
       if(swapSourceId){
         if(swapSourceId!==b.id){
           var fromI=d.buttons.findIndex(function(x){return x.id===swapSourceId;});
@@ -1367,6 +1667,7 @@ function render(){
   renderDevicesSelect();
   renderGridOnly();
   renderEditor();
+  renderExtras();
   learnBtn.textContent=learnMode?'Zakończ':'Uczenie IR';
   learnBtn.style.background=learnMode?'#059669':'#27272a';
   learnBtn.style.color='#fff';
@@ -1379,42 +1680,25 @@ devSel.onchange=function(){
   activeId=devSel.value;
   var d=getActiveDevice();
   selectedBtnId=d.buttons[0]?d.buttons[0].id:'';
-  swapSourceId=null;
-  hoveredInfo=null;hoveredKey=null;
-  saveState();
-  render();
+  swapSourceId=null;confirmDelId=null;hoveredInfo=null;hoveredKey=null;
+  saveState();render();
 };
 learnBtn.onclick=function(){
-  if(learnMode){
-    learnMode=false;
-    stopLearnPolling();
-    hoveredInfo=null;hoveredKey=null;
-    render();
-    return;
-  }
-  editMode=false;
-  swapSourceId=null;
-  learnMode=true;
-  learnNotice='';
-  render();
-  startLearnLoop();
+  if(learnMode){learnMode=false;stopLearnPolling();hoveredInfo=null;hoveredKey=null;render();return;}
+  editMode=false;swapSourceId=null;learnMode=true;learnNotice='';render();startLearnLoop();
 };
 editBtn.onclick=function(){
-  learnMode=false;
-  stopLearnPolling();
-  hoveredInfo=null;hoveredKey=null;
-  editMode=!editMode;
-  swapSourceId=null;
+  learnMode=false;stopLearnPolling();hoveredInfo=null;hoveredKey=null;
+  editMode=!editMode;swapSourceId=null;
   if(editMode&&!selectedBtnId){var d=getActiveDevice();if(d.buttons[0])selectedBtnId=d.buttons[0].id;}
   render();
 };
+toggleMacrosBtn.onclick=function(){extraTab=extraTab==='macros'?'none':'macros';renderExtras();};
+toggleTimerBtn.onclick=function(){extraTab=extraTab==='timer'?'none':'timer';renderExtras();};
 document.getElementById('toggleNewDev').onclick=function(){
-  var show=newDevForm.style.display==='none';
-  newDevForm.style.display=show?'flex':'none';
+  newDevForm.style.display=newDevForm.style.display==='none'?'flex':'none';
 };
-document.getElementById('cancelNewDev').onclick=function(){
-  newDevForm.style.display='none';
-};
+document.getElementById('cancelNewDev').onclick=function(){newDevForm.style.display='none';};
 newDevForm.onsubmit=function(e){
   e.preventDefault();
   var name=document.getElementById('ndName').value.trim();
@@ -1423,30 +1707,70 @@ newDevForm.onsubmit=function(e){
   var brand=document.getElementById('ndBrand').value.trim()||'Własne IR';
   var id='dev-'+Date.now();
   var nd={id:id,name:name,brand:brand,room:'Dom',category:tpl==='ac'?'ac':'tv',buttons:createTemplateButtons(tpl,id)};
-  devices.push(nd);
-  activeId=nd.id;
-  selectedBtnId=nd.buttons[0]?nd.buttons[0].id:'';
-  document.getElementById('ndName').value='';
-  document.getElementById('ndBrand').value='';
-  newDevForm.style.display='none';
-  saveState();
-  render();
+  devices.push(nd);activeId=nd.id;selectedBtnId=nd.buttons[0]?nd.buttons[0].id:'';
+  document.getElementById('ndName').value='';document.getElementById('ndBrand').value='';
+  newDevForm.style.display='none';saveState();render();
 };
 delDevBtn.onclick=function(){
   if(devices.length<=1)return;
+  if(confirmDelId!==activeId){
+    confirmDelId=activeId;renderDevicesSelect();
+    logEl.textContent='Kliknij ponownie „Potwierdź”, aby usunąć pilota.';
+    return;
+  }
+  confirmDelId=null;
   devices=devices.filter(function(d){return d.id!==activeId;});
-  activeId=devices[0].id;
-  selectedBtnId=devices[0].buttons[0]?devices[0].buttons[0].id:'';
-  saveState();
-  render();
+  activeId=devices[0].id;selectedBtnId=devices[0].buttons[0]?devices[0].buttons[0].id:'';
+  saveState();render();logEl.textContent='Usunięto pilota.';
+};
+document.getElementById('expDevBtn').onclick=function(){
+  var d=getActiveDevice();
+  var ref={};d.buttons.forEach(function(b){if(b.role==='macro'&&b.macroId)ref[b.macroId]=true;});
+  var bMac=macros.filter(function(m){return ref[m.id];});
+  var obj={format:'ir-pilot-remote',version:1,exportedAt:new Date().toISOString(),device:clone(d)};
+  if(bMac.length)obj.macros=bMac;
+  var slug=(d.name||'pilot').toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'')||'pilot';
+  var blob=new Blob([JSON.stringify(obj,null,2)],{type:'application/json;charset=utf-8'});
+  var url=URL.createObjectURL(blob);
+  var a=document.createElement('a');a.href=url;a.download='pilot_'+slug+'.json';a.click();
+  URL.revokeObjectURL(url);
+  logEl.textContent='Wyeksportowano pilota: pilot_'+slug+'.json';
+};
+var impFile=document.getElementById('impFile');
+document.getElementById('impDevBtn').onclick=function(){impFile.click();};
+impFile.onchange=async function(e){
+  var f=e.target.files&&e.target.files[0];impFile.value='';if(!f)return;
+  try{
+    var p=JSON.parse(await f.text());
+    var list=p.device?[p.device]:(Array.isArray(p.devices)?p.devices:(p.name&&Array.isArray(p.buttons)?[p]:[]));
+    if(!list.length){logEl.textContent='Nie rozpoznano pliku pilota JSON.';return;}
+    var stamp=Date.now();
+    var macMap={};
+    if(Array.isArray(p.macros)){
+      p.macros.forEach(function(m,mi){
+        if(!m||!m.id||!m.name)return;
+        var nid=macros.some(function(x){return x.id===m.id;})?(m.id+'-imp-'+stamp+'-'+mi):m.id;
+        macMap[m.id]=nid;
+        macros.push(Object.assign(clone(m),{id:nid}));
+      });
+    }
+    var added=0;
+    list.forEach(function(raw,di){
+      if(!raw||!raw.name||!Array.isArray(raw.buttons))return;
+      var c=clone(raw);
+      if(devices.some(function(x){return x.id===c.id;}))c.id=(c.id||'dev')+'-imp-'+stamp+'-'+di;
+      c.buttons.forEach(function(b){if(b.role==='macro'&&b.macroId&&macMap[b.macroId])b.macroId=macMap[b.macroId];});
+      devices.push(c);activeId=c.id;added++;
+    });
+    if(!added){logEl.textContent='Brak poprawnych pilotów w pliku JSON.';return;}
+    saveState();render();
+    logEl.textContent='Zaimportowano '+added+' '+(added===1?'pilota':'pilotów')+'.';
+  }catch(err){logEl.textContent='Nie udało się odczytać pliku JSON.';}
 };
 document.getElementById('resetBtn').onclick=function(){
-  devices=clone(SEED);
-  activeId=devices[0].id;
-  selectedBtnId=devices[0].buttons[0]?devices[0].buttons[0].id:'';
-  swapSourceId=null;
-  saveState();
-  render();
+  devices=clone(SEED);macros=clone(SEED_MACROS);
+  activeId=devices[0].id;selectedBtnId=devices[0].buttons[0]?devices[0].buttons[0].id:'';
+  swapSourceId=null;confirmDelId=null;saveState();render();
   logEl.textContent='Przywrócono eksportowany układ.';
 };
 
@@ -1455,3 +1779,4 @@ render();
 </body>
 </html>`;
 }
+
