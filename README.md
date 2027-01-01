@@ -36,6 +36,26 @@ Szczegóły: **[Instrukcja obsługi](docs/instrukcja-obslugi.md)**
 - Masa ESP8266, emitera Q1 i odbiornika wspólna. Piny TX/RX zgodne
   z domyślną konfiguracją firmware generowanego przez aplikację.
 
+## Bezpieczeństwo — zmień hasła na własne
+
+> **Ważne:** domyślne hasło sieci AP modułu to `pilot1234` i jest znane
+> z kodu źródłowego. Przed użyciem modułu zmień je na własne.
+
+- **Hasło AP (sieci `ESP-IR-Pilot`):** w aplikacji, w zakładce Tryb AP,
+  wpisz własne hasło (minimum 8 znaków) i własną nazwę sieci (SSID),
+  a dopiero potem wygeneruj firmware albo wyślij konfigurację do modułu.
+  Jeśli budujesz aplikację ze źródeł, wartość domyślną znajdziesz
+  w `src/data/presets.ts` (`apPassword`) — zmień ją tam na własną.
+- **Hasło domowego Wi-Fi (tryb AP+STA):** wpisujesz je w konfiguracji
+  modułu; jest zapisywane tylko w pamięci modułu (LittleFS). Nie wpisuj
+  własnych haseł do kodu źródłowego ani nie commituj ich do repozytorium,
+  zwłaszcza publicznego.
+- **Aktualizacja OTA (`/update`) i zmiana konfiguracji** nie wymagają
+  obecnie hasła — każdy w zasięgu sieci AP / sieci lokalnej może
+  z nich skorzystać. Dlatego ustaw silne hasło AP, nie udostępniaj
+  modułu poza zaufaną siecią lokalną i nie wystawiaj go do internetu
+  (bez przekierowania portów na routerze).
+
 ## Zrzuty ekranu
 
 | Pilot Pioneer CU-XR056 | Klimatyzacja |
