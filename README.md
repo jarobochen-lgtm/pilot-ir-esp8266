@@ -34,8 +34,7 @@ Szczegóły: **[Instrukcja obsługi](docs/instrukcja-obslugi.md)**
 
 Gotowy plik APK znajdziesz w zakładce
 **[Releases](../../releases)** — pobierz najnowszą wersję
-(`IR-Pilot-vX.Y.Z.apk`) i zainstaluj na telefonie. Repozytorium jest
-prywatne, więc pobieranie wymaga zalogowania na GitHubie. Wersje w Releases
+(`IR-Pilot-vX.Y.Z.apk`) i zainstaluj na telefonie. Wersje w Releases
 są podpisane kluczem wydawcy (release); artefakty z bieżących buildów
 (`dev-...`) to wersje debug do testów.
 
@@ -82,4 +81,8 @@ HTTP (cleartext) do ESP8266 w sieci lokalnej.
 
 ## Status
 
-Wersja testowa, rozwijana aktywnie. Repozytorium prywatne.
+Wersja testowa, rozwijana aktywnie.
+
+## Licencja
+
+[MIT](LICENSE)
