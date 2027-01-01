@@ -22,6 +22,15 @@ Aplikacja zawiera konfigurator modułu oraz generator firmware dla ESP8266.
 
 Szczegóły: **[Instrukcja obsługi](docs/instrukcja-obslugi.md)**
 
+## Pobieranie aplikacji Android
+
+Gotowy plik APK znajdziesz w zakładce
+**[Releases](../../releases)** — pobierz najnowszą wersję
+(`IR-Pilot-vX.Y.Z.apk`) i zainstaluj na telefonie. Repozytorium jest
+prywatne, więc pobieranie wymaga zalogowania na GitHubie. Wersje w Releases
+są podpisane kluczem wydawcy (release); artefakty z bieżących buildów
+(`dev-...`) to wersje debug do testów.
+
 ## Uruchomienie lokalne
 
 Wymagany Node.js 22.
@@ -46,9 +55,11 @@ Skopiuj `.env.example` do `.env` i uzupełnij wartości (m.in. `GEMINI_API_KEY`,
 ## Android (APK)
 
 Workflow **Build Android APK** (`.github/workflows/build-android-apk.yml`)
-buduje APK przez Capacitor przy pushu na `main`/`master` albo ręcznie
-(workflow_dispatch). Aplikacja dopuszcza połączenia HTTP (cleartext) do
-ESP8266 w sieci lokalnej.
+buduje APK przez Capacitor przy pushu na `main`/`master` (poza zmianami
+tylko w dokumentacji) albo ręcznie (workflow_dispatch) i udostępnia go jako
+artefakt Actions na 30 dni. Po utworzeniu tagu wersji, np. `v0.1.0`, ten sam
+workflow publikuje APK w **GitHub Releases**. Aplikacja dopuszcza połączenia
+HTTP (cleartext) do ESP8266 w sieci lokalnej.
 
 ## Struktura projektu
 
