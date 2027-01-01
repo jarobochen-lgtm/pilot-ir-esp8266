@@ -1,0 +1,66 @@
+# IR Pilot / IR Studio — pilot IR z ESP8266
+
+Uniwersalny pilot podczerwieni (IR) jako aplikacja webowa/PWA i Android
+(Capacitor), współpracujący z modułem **ESP8266** w trybie Access Point (AP).
+Aplikacja zawiera konfigurator modułu oraz generator firmware dla ESP8266.
+
+## Funkcje
+
+- Dwa tryby: prosty **IR Pilot** na telefon i pełny **IR Studio**
+  (konfiguracja AP, generator firmware `.ino`, symulator)
+- Sterowanie TV, audio, dekoderem i klimatyzacją przez jeden lub kilka
+  modułów ESP8266 — każdy pokój ma własny moduł i adres
+- Uczenie kodów IR z oryginalnego pilota (odbiornik TSOP4838 / VS1838B),
+  dekodowanie Pronto HEX, wykres impulsów RAW
+- Import pilotów z baz online (Flipper-IRDB / GitHub) i plików lokalnych
+  (JSON, Flipper Zero `.ir`), pełna kopia zapasowa, pilot offline (HTML)
+- Makra, timer uśpienia liczony na ESP8266, ulubione, blokada edycji,
+  skróty klawiaturowe, tryb nocny, wibracje, Wake Lock
+- Aktualizacja firmware modułu przez OTA (`/update`)
+- PWA (instalacja na telefonie, działanie offline) i wersja Android (APK
+  budowane w GitHub Actions)
+
+Szczegóły: **[Instrukcja obsługi](docs/instrukcja-obslugi.md)**
+
+## Uruchomienie lokalne
+
+Wymagany Node.js 22.
+
+```bash
+npm install
+npm run dev
+```
+
+Aplikacja dev działa na porcie 3000. Build produkcyjny:
+
+```bash
+npm run build
+npm run preview
+```
+
+## Konfiguracja
+
+Skopiuj `.env.example` do `.env` i uzupełnij wartości (m.in. `GEMINI_API_KEY`,
+`APP_URL`). Pliku `.env` nie commituj — jest w `.gitignore`.
+
+## Android (APK)
+
+Workflow **Build Android APK** (`.github/workflows/build-android-apk.yml`)
+buduje APK przez Capacitor przy pushu na `main`/`master` albo ręcznie
+(workflow_dispatch). Aplikacja dopuszcza połączenia HTTP (cleartext) do
+ESP8266 w sieci lokalnej.
+
+## Struktura projektu
+
+| Ścieżka | Zawartość |
+|---|---|
+| `src/components/` | Widoki: pilot, nauka, firmware, konfiguracja AP, symulator, pokoje |
+| `src/utils/` | Klient ESP8266, generator firmware, formaty IR, import/eksport |
+| `src/data/presets.ts` | Presety urządzeń |
+| `src/types/ir.ts` | Typy danych IR |
+| `public/` | Ikony PWA i zasoby statyczne |
+| `.github/workflows/` | Budowanie APK Android |
+
+## Status
+
+Wersja testowa, rozwijana aktywnie. Repozytorium prywatne.
