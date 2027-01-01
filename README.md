@@ -41,15 +41,17 @@ Szczegóły: **[Instrukcja obsługi](docs/instrukcja-obslugi.md)**
 > **Ważne:** domyślne hasło sieci AP modułu to `pilot1234` i jest znane
 > z kodu źródłowego. Przed użyciem modułu zmień je na własne.
 
-- **Hasło AP (sieci `ESP-IR-Pilot`):** w aplikacji, w zakładce Tryb AP,
-  wpisz własne hasło (minimum 8 znaków) i własną nazwę sieci (SSID),
-  a dopiero potem wygeneruj firmware albo wyślij konfigurację do modułu.
-  Jeśli budujesz aplikację ze źródeł, wartość domyślną znajdziesz
-  w `src/data/presets.ts` (`apPassword`) — zmień ją tam na własną.
-- **Hasło domowego Wi-Fi (tryb AP+STA):** wpisujesz je w konfiguracji
-  modułu; jest zapisywane tylko w pamięci modułu (LittleFS). Nie wpisuj
-  własnych haseł do kodu źródłowego ani nie commituj ich do repozytorium,
-  zwłaszcza publicznego.
+- **Nazwy sieci i hasła ustawiasz w konfiguratorze** (zakładka Tryb AP):
+  nazwę sieci AP (SSID) i jej hasło (WPA2, minimum 8 znaków) oraz —
+  w trybie AP + Router (STA) — nazwę i hasło domowego Wi-Fi. Każdy może
+  zmienić je na własne **przed wygenerowaniem kodu `.ino`** albo przed
+  wysłaniem konfiguracji do modułu przyciskiem „Wyślij konfigurację
+  do ESP8266”; do firmware trafiają wartości wpisane w konfiguratorze.
+  Wartości początkowe (`ESP-IR-Pilot` / `pilot1234`) są tylko punktem
+  startowym — nie zostawiaj ich bez zmiany.
+- Hasła wpisane w konfiguratorze zapisują się w pamięci modułu
+  (LittleFS) i w wygenerowanym pliku `.ino`. Nie commituj wygenerowanego
+  kodu z własnymi hasłami do repozytorium, zwłaszcza publicznego.
 - **Aktualizacja OTA (`/update`) i zmiana konfiguracji** nie wymagają
   obecnie hasła — każdy w zasięgu sieci AP / sieci lokalnej może
   z nich skorzystać. Dlatego ustaw silne hasło AP, nie udostępniaj
