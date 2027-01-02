@@ -48,6 +48,8 @@ jobs:
         run: npm install --legacy-peer-deps
 
       - name: Zbuduj aplikację webową (dist)
+        env:
+          APP_VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '' }}
         run: npm run build
 
       - name: Zainstaluj Capacitor (bez modyfikacji package.json)
