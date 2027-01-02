@@ -5,6 +5,7 @@ import {
   EspDeviceInfo,
   EspTimerStatus,
   IRSignal,
+  RemoteDevice,
   RoomConfig,
 } from '../types/ir';
 
@@ -413,3 +414,137 @@ export async function pushApConfigToEsp(
     };
   }
 }
+
+export type EspWebRemoteTarget = 'html' | 'json' | 'all';
+
+export function buildCompactRemotesPayload(devices: RemoteDevice[]): string {
+  const slim = devices.map((d) => ({
+    id: d.id,
+    name: d.name,
+    brand: d.brand,
+    room: d.room,
+    buttons: d.buttons
+      .filter((b) => b.role !== 'spacer' && b.role !== 'macro' && b.role !== 'timer' && b.role !== 'timer_cancel')
+      .map((b) =>
+        b.role === 'dual'
+          ? {
+              l: b.label,
+              r: 'd',
+              c: b.color && b.color !== 'default' ? b.color : undefined,
+              pl: b.primaryLabel || '+',
+              sl: b.secondaryLabel || '-',
+              s1: { p: b.signal.protocol, c: b.signal.code, b: b.signal.bits, k: b.signal.frequencyKhz, w: b.signal.raw },
+              s2: b.secondarySignal
+                ? {
+                    p: b.secondarySignal.protocol,
+                    c: b.secondarySignal.code,
+                    b: b.secondarySignal.bits,
+                    k: b.secondarySignal.frequencyKhz,
+                    w: b.secondarySignal.raw,
+                  }
+                : undefined,
+            }
+          : {
+              l: b.label,
+              c: b.color && b.color !== 'default' ? b.color : undefined,
+              s1: { p: b.signal.protocol, c: b.signal.code, b: b.signal.bits, k: b.signal.frequencyKhz, w: b.signal.raw },
+            }
+      ),
+  }));
+  return JSON.stringify(slim);
+}
+
+async function uploadMultipartToEsp(
+  baseUrl: string,
+  path: string,
+  fieldName: string,
+  fileName: string,
+  content: string,
+  mimeType: string,
+  timeoutMs: number
+): Promise<{ ok: boolean; status?: number; bytes: number }> {
+  const blob = new Blob([content], { type: mimeType });
+  const form = new FormData();
+  form.append(fieldName, blob, fileName);
+
+  const res = await fetchWithTimeout(
+    `${baseUrl}${path}`,
+    { method: 'POST', body: form },
+    Math.max(timeoutMs, 15000)
+  );
+  return { ok: res.ok, status: res.status, bytes: blob.size };
+}
+
+export async function uploadPilotHtmlToEsp(
+  settings: ConnectionSettings,
+  htmlContent: string
+): Promise<{ ok: boolean; bytes: number; status?: number; preview?: boolean }> {
+  const bytes = new Blob([htmlContent], { type: 'text/html;charset=utf-8' }).size;
+  if (settings.mode === 'preview') {
+    return { ok: true, bytes, preview: true };
+  }
+  const baseUrl = normalizeBaseUrl(settings.endpointUrl);
+  try {
+    return await uploadMultipartToEsp(
+      baseUrl,
+      '/api/pilot',
+      'file',
+      'pilot.html',
+      htmlContent,
+      'text/html;charset=utf-8',
+      settings.timeoutMs
+    );
+  } catch {
+    return { ok: false, bytes };
+  }
+}
+
+export async function uploadRemotesJsonToEsp(
+  settings: ConnectionSettings,
+  devices: RemoteDevice[]
+): Promise<{ ok: boolean; bytes: number; status?: number; preview?: boolean }> {
+  const jsonContent = buildCompactRemotesPayload(devices);
+  const bytes = new Blob([jsonContent], { type: 'application/json;charset=utf-8' }).size;
+  if (settings.mode === 'preview') {
+    return { ok: true, bytes, preview: true };
+  }
+  const baseUrl = normalizeBaseUrl(settings.endpointUrl);
+  try {
+    return await uploadMultipartToEsp(
+      baseUrl,
+      '/api/remotes',
+      'file',
+      'remotes.json',
+      jsonContent,
+      'application/json;charset=utf-8',
+      settings.timeoutMs
+    );
+  } catch {
+    return { ok: false, bytes };
+  }
+}
+
+export async function clearEspWebRemote(
+  settings: ConnectionSettings,
+  target: EspWebRemoteTarget = 'all'
+): Promise<{ ok: boolean; status?: number; preview?: boolean }> {
+  if (settings.mode === 'preview') {
+    return { ok: true, preview: true };
+  }
+  const baseUrl = normalizeBaseUrl(settings.endpointUrl);
+  try {
+    const res = await fetchWithTimeout(
+      `${baseUrl}/api/pilot/clear`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ target }),
+      },
+      settings.timeoutMs
+    );
+    return { ok: res.ok, status: res.status };
+  } catch {
+    return { ok: false };
+  }
+}
+

@@ -887,9 +887,27 @@ label{display:block;font-size:12px;font-weight:600;margin:12px 0 4px}
 input,select{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #d4d4d8;border-radius:10px;font-size:14px}
 button{width:100%;margin-top:16px;padding:12px;border:0;border-radius:10px;background:#18181b;color:#fff;font-weight:600;font-size:14px;cursor:pointer}
 .btn-accent{background:#ea580c}
+.rm-wrap{margin:0 0 14px;padding:12px;background:#18181b;border-radius:14px;color:#fff}
+.rm-tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px;margin-bottom:8px;border-bottom:1px solid #27272a}
+.rm-tab{width:auto;margin:0;padding:6px 10px;border-radius:8px;background:#27272a;color:#d4d4d8;font-size:12px;white-space:nowrap;flex-shrink:0}
+.rm-tab.act{background:#ea580c;color:#fff}
+.rm-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.rm-btn{width:100%;margin:0;padding:10px 6px;min-height:46px;border-radius:10px;background:#27272a;color:#f4f4f5;font-size:12px;line-height:1.2;word-break:break-word}
+.rm-btn.c-orange{background:#ea580c}.rm-btn.c-red{background:#dc2626}.rm-btn.c-emerald{background:#059669}.rm-btn.c-blue{background:#2563eb}.rm-btn.c-violet{background:#7c3aed}.rm-btn.c-amber{background:#d97706;color:#18181b}
+.rm-dual{display:flex;flex-direction:column;gap:4px;background:#27272a;padding:4px;border-radius:10px;text-align:center}
+.rm-dual span{font-size:10px;color:#a1a1aa}
+.rm-dual button{width:100%;margin:0;padding:6px;min-height:32px;border-radius:7px;background:#18181b;color:#fff;font-size:12px}
+.rm-status{font-size:11px;color:#a1a1aa;margin-top:8px;min-height:14px}
+.pilot-cta{display:none;text-align:center;margin:0 0 12px;padding:11px;border-radius:10px;background:#ea580c;color:#fff;text-decoration:none;font-size:14px;font-weight:700}
 </style></head><body><div class="box">
 <h1>${L.panelTitle}</h1>
 <p>${L.panelDesc}</p>
+<a id="pilotLink" class="pilot-cta" href="/pilot">Pilot HTML</a>
+<div id="compactRemotes" class="rm-wrap" style="display:none">
+  <div id="rmTabs" class="rm-tabs"></div>
+  <div id="rmGrid" class="rm-grid"></div>
+  <div id="rmStatus" class="rm-status"></div>
+</div>
 <div id="netInfo" style="margin:0 0 14px;padding:10px 12px;background:#f4f4f5;border:1px solid #e4e4e7;border-radius:10px;font-size:12px;font-family:monospace;line-height:1.5;color:#27272a">${L.panelLoadingNet}</div>
 <form id="f">
 <label>${L.panelSsidLabel}</label><input id="ssid" value="${apSsid}" required>
@@ -901,6 +919,57 @@ button{width:100%;margin-top:16px;padding:12px;border:0;border-radius:10px;backg
 <a href="/update" style="display:block;text-align:center;margin-top:10px;padding:10px;border:1px solid #d4d4d8;border-radius:10px;color:#27272a;text-decoration:none;font-size:13px;font-weight:600">${L.panelOtaLink}</a>
 <p id="msg" style="margin-top:12px;font-size:13px"></p>
 <script>
+var rmDevs=[],rmIdx=0;
+function rmColorCls(c){
+  if(c==='orange'||c==='red'||c==='emerald'||c==='blue'||c==='violet'||c==='amber')return ' c-'+c;
+  return '';
+}
+function sendCompact(lbl,s){
+  var st=document.getElementById('rmStatus');
+  if(!s)return;
+  var body={protocol:s.p||'NEC',code:s.c||'0x0',bits:s.b||32,repeat:1,frequencyKhz:s.k||38};
+  if(Array.isArray(s.w)&&s.w.length)body.raw=s.w;
+  fetch('/api/send',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+    .then(function(r){st.textContent=r.ok?('OK: '+lbl+' ('+body.code+')'):('HTTP '+r.status);})
+    .catch(function(){st.textContent='ERR: '+lbl;});
+}
+function renderCompact(){
+  var tabs=document.getElementById('rmTabs');
+  var grid=document.getElementById('rmGrid');
+  tabs.textContent='';grid.textContent='';
+  rmDevs.forEach(function(dev,i){
+    var b=document.createElement('button');
+    b.type='button';
+    b.className='rm-tab'+(i===rmIdx?' act':'');
+    b.textContent=dev.name||('#'+(i+1));
+    b.onclick=function(){rmIdx=i;renderCompact();};
+    tabs.appendChild(b);
+  });
+  var cur=rmDevs[rmIdx];
+  if(!cur||!Array.isArray(cur.buttons))return;
+  cur.buttons.forEach(function(btn){
+    if(btn.r==='d'){
+      var wrap=document.createElement('div');
+      wrap.className='rm-dual';
+      var b1=document.createElement('button');
+      b1.type='button';b1.textContent=btn.pl||'+';
+      b1.onclick=function(){sendCompact((btn.l||'')+' '+(btn.pl||'+'),btn.s1);};
+      var lbl=document.createElement('span');lbl.textContent=btn.l||'';
+      var b2=document.createElement('button');
+      b2.type='button';b2.textContent=btn.sl||'-';
+      b2.onclick=function(){sendCompact((btn.l||'')+' '+(btn.sl||'-'),btn.s2);};
+      wrap.appendChild(b1);wrap.appendChild(lbl);wrap.appendChild(b2);
+      grid.appendChild(wrap);
+    }else{
+      var el=document.createElement('button');
+      el.type='button';
+      el.className='rm-btn'+rmColorCls(btn.c);
+      el.textContent=btn.l||'?';
+      el.onclick=function(){sendCompact(btn.l||'',btn.s1);};
+      grid.appendChild(el);
+    }
+  });
+}
 (async function(){
   try{
     const r=await fetch('/api/info');
@@ -909,9 +978,26 @@ button{width:100%;margin-top:16px;padding:12px;border:0;border-radius:10px;backg
     let txt='AP: http://'+d.ip;
     if(d.staConnected&&d.staIp)txt+='\\nSTA: http://'+d.staIp+' ('+d.staRssi+' dBm)';
     if(d.mdns)txt+='\\nmDNS: http://'+d.mdns;
+    if(d.fsTotalBytes>0)txt+='\\nLittleFS: '+Math.round((d.fsUsedBytes||0)/1024)+' / '+Math.round(d.fsTotalBytes/1024)+' KB';
     const el=document.getElementById('netInfo');
     el.style.whiteSpace='pre-line';
     el.textContent=txt;
+    if(d.hasPilotHtml){
+      const pl=document.getElementById('pilotLink');
+      pl.style.display='block';
+      pl.textContent='Pilot HTML ('+((d.pilotHtmlBytes||0)/1024).toFixed(1)+' KB)';
+    }
+    if(d.hasRemotesJson){
+      const rr=await fetch('/api/remotes');
+      if(rr.ok){
+        const list=await rr.json();
+        if(Array.isArray(list)&&list.length){
+          rmDevs=list;
+          document.getElementById('compactRemotes').style.display='block';
+          renderCompact();
+        }
+      }
+    }
   }catch(e){}
 })();
 async function testSend(){
@@ -1103,9 +1189,180 @@ void handleOptions() {
   server.send(204);
 }
 
+File uploadPilotFile;
+bool uploadPilotOk = false;
+uint32_t uploadPilotBytes = 0;
+
+File uploadRemotesFile;
+bool uploadRemotesOk = false;
+uint32_t uploadRemotesBytes = 0;
+
+uint32_t getLittleFsFileSize(const char* path) {
+  if (!LittleFS.exists(path)) return 0;
+  File f = LittleFS.open(path, "r");
+  if (!f) return 0;
+  uint32_t sz = (uint32_t)f.size();
+  f.close();
+  return sz;
+}
+
+void handlePilotServe() {
+  if (LittleFS.exists("/pilot.html")) {
+    File f = LittleFS.open("/pilot.html", "r");
+    if (f) {
+      server.sendHeader("Cache-Control", "no-cache");
+      server.streamFile(f, "text/html; charset=utf-8");
+      f.close();
+      return;
+    }
+  }
+  server.sendHeader("Location", "/config", true);
+  server.send(302, "text/plain", "");
+}
+
+void handleRemotesGet() {
+  sendCorsHeaders();
+  if (LittleFS.exists("/remotes.json")) {
+    File f = LittleFS.open("/remotes.json", "r");
+    if (f) {
+      server.sendHeader("Cache-Control", "no-cache");
+      server.streamFile(f, "application/json; charset=utf-8");
+      f.close();
+      return;
+    }
+  }
+  server.send(404, "application/json", "{\"error\":\"No remotes.json\"}");
+}
+
+void handlePilotUpload() {
+  HTTPUpload& upload = server.upload();
+  if (upload.status == UPLOAD_FILE_START) {
+    uploadPilotOk = false;
+    uploadPilotBytes = 0;
+    if (uploadPilotFile) uploadPilotFile.close();
+    if (!LittleFS.begin()) return;
+    uploadPilotFile = LittleFS.open("/pilot.html.tmp", "w");
+    if (uploadPilotFile) uploadPilotOk = true;
+  } else if (upload.status == UPLOAD_FILE_WRITE) {
+    if (uploadPilotOk && uploadPilotFile && upload.currentSize > 0) {
+      size_t written = uploadPilotFile.write(upload.buf, upload.currentSize);
+      if (written == upload.currentSize) {
+        uploadPilotBytes += (uint32_t)written;
+      } else {
+        uploadPilotOk = false;
+        uploadPilotFile.close();
+        LittleFS.remove("/pilot.html.tmp");
+      }
+    }
+  } else if (upload.status == UPLOAD_FILE_END) {
+    if (uploadPilotFile) uploadPilotFile.close();
+    if (uploadPilotOk && uploadPilotBytes > 0) {
+      LittleFS.remove("/pilot.html");
+      if (!LittleFS.rename("/pilot.html.tmp", "/pilot.html")) {
+        uploadPilotOk = false;
+        LittleFS.remove("/pilot.html.tmp");
+      }
+    } else {
+      uploadPilotOk = false;
+      LittleFS.remove("/pilot.html.tmp");
+    }
+  } else if (upload.status == UPLOAD_FILE_ABORTED) {
+    uploadPilotOk = false;
+    if (uploadPilotFile) uploadPilotFile.close();
+    LittleFS.remove("/pilot.html.tmp");
+  }
+}
+
+void handlePilotUploadDone() {
+  sendCorsHeaders();
+  if (uploadPilotOk && LittleFS.exists("/pilot.html")) {
+    blinkStatus(2);
+    server.send(200, "application/json", String("{\"ok\":true,\"path\":\"/pilot.html\",\"bytes\":") + uploadPilotBytes + "}");
+  } else {
+    server.send(500, "application/json", "{\"ok\":false,\"error\":\"LittleFS write failed\"}");
+  }
+}
+
+void handleRemotesUpload() {
+  HTTPUpload& upload = server.upload();
+  if (upload.status == UPLOAD_FILE_START) {
+    uploadRemotesOk = false;
+    uploadRemotesBytes = 0;
+    if (uploadRemotesFile) uploadRemotesFile.close();
+    if (!LittleFS.begin()) return;
+    uploadRemotesFile = LittleFS.open("/remotes.json.tmp", "w");
+    if (uploadRemotesFile) uploadRemotesOk = true;
+  } else if (upload.status == UPLOAD_FILE_WRITE) {
+    if (uploadRemotesOk && uploadRemotesFile && upload.currentSize > 0) {
+      size_t written = uploadRemotesFile.write(upload.buf, upload.currentSize);
+      if (written == upload.currentSize) {
+        uploadRemotesBytes += (uint32_t)written;
+      } else {
+        uploadRemotesOk = false;
+        uploadRemotesFile.close();
+        LittleFS.remove("/remotes.json.tmp");
+      }
+    }
+  } else if (upload.status == UPLOAD_FILE_END) {
+    if (uploadRemotesFile) uploadRemotesFile.close();
+    if (uploadRemotesOk && uploadRemotesBytes > 0) {
+      LittleFS.remove("/remotes.json");
+      if (!LittleFS.rename("/remotes.json.tmp", "/remotes.json")) {
+        uploadRemotesOk = false;
+        LittleFS.remove("/remotes.json.tmp");
+      }
+    } else {
+      uploadRemotesOk = false;
+      LittleFS.remove("/remotes.json.tmp");
+    }
+  } else if (upload.status == UPLOAD_FILE_ABORTED) {
+    uploadRemotesOk = false;
+    if (uploadRemotesFile) uploadRemotesFile.close();
+    LittleFS.remove("/remotes.json.tmp");
+  }
+}
+
+void handleRemotesUploadDone() {
+  sendCorsHeaders();
+  if (uploadRemotesOk && LittleFS.exists("/remotes.json")) {
+    blinkStatus(2);
+    server.send(200, "application/json", String("{\"ok\":true,\"path\":\"/remotes.json\",\"bytes\":") + uploadRemotesBytes + "}");
+  } else {
+    server.send(500, "application/json", "{\"ok\":false,\"error\":\"LittleFS write failed\"}");
+  }
+}
+
+void handlePilotClear() {
+  sendCorsHeaders();
+  String target = "all";
+  if (server.hasArg("plain")) {
+    JsonDocument doc;
+    if (deserializeJson(doc, server.arg("plain")) == DeserializationError::Ok) {
+      if (doc["target"].is<const char*>()) target = doc["target"].as<String>();
+    }
+  }
+  if (LittleFS.begin()) {
+    if (target == "html" || target == "all") {
+      LittleFS.remove("/pilot.html");
+      LittleFS.remove("/pilot.html.tmp");
+    }
+    if (target == "json" || target == "all") {
+      LittleFS.remove("/remotes.json");
+      LittleFS.remove("/remotes.json.tmp");
+    }
+  }
+  server.send(200, "application/json", "{\"ok\":true}");
+}
+
 void handleInfo() {
   sendCorsHeaders();
   bool staConnected = (WiFi.status() == WL_CONNECTED);
+  bool fsReady = LittleFS.begin();
+  FSInfo fsInfo;
+  bool hasFsInfo = fsReady && LittleFS.info(fsInfo);
+  uint32_t pilotBytes = fsReady ? getLittleFsFileSize("/pilot.html") : 0;
+  uint32_t remotesBytes = fsReady ? getLittleFsFileSize("/remotes.json") : 0;
+
   JsonDocument doc;
   doc["chipId"] = String(ESP.getChipId(), HEX);
   doc["mode"] = cfg.wifiMode;
@@ -1119,6 +1376,12 @@ void handleInfo() {
   doc["rxPin"] = cfg.rxPin;
   doc["uptimeSec"] = millis() / 1000;
   doc["freeHeap"] = ESP.getFreeHeap();
+  doc["fsTotalBytes"] = hasFsInfo ? (uint32_t)fsInfo.totalBytes : 0;
+  doc["fsUsedBytes"] = hasFsInfo ? (uint32_t)fsInfo.usedBytes : 0;
+  doc["hasPilotHtml"] = pilotBytes > 0;
+  doc["pilotHtmlBytes"] = pilotBytes;
+  doc["hasRemotesJson"] = remotesBytes > 0;
+  doc["remotesJsonBytes"] = remotesBytes;
 
   String out;
   serializeJson(doc, out);
@@ -1434,7 +1697,15 @@ void setup() {
 
   setupWiFiAP();
 
-  server.on("/", HTTP_GET, []() { server.send_P(200, "text/html", INDEX_HTML); });
+  server.on("/", HTTP_GET, []() {
+    if (server.arg("config") != "1" && LittleFS.exists("/pilot.html")) {
+      handlePilotServe();
+    } else {
+      server.send_P(200, "text/html", INDEX_HTML);
+    }
+  });
+  server.on("/config", HTTP_GET, []() { server.send_P(200, "text/html", INDEX_HTML); });
+  server.on("/pilot", HTTP_GET, handlePilotServe);
   server.on("/api/info", HTTP_GET, handleInfo);
   server.on("/api/send", HTTP_POST, handleSendIR);
   server.on("/api/macro", HTTP_POST, handleMacroPost);
@@ -1443,6 +1714,10 @@ void setup() {
   server.on("/api/timer", HTTP_GET, handleTimerGet);
   server.on("/api/timer", HTTP_POST, handleTimerPost);
   server.on("/api/ap-config", HTTP_POST, handleApConfig);
+  server.on("/api/pilot", HTTP_POST, handlePilotUploadDone, handlePilotUpload);
+  server.on("/api/remotes", HTTP_GET, handleRemotesGet);
+  server.on("/api/remotes", HTTP_POST, handleRemotesUploadDone, handleRemotesUpload);
+  server.on("/api/pilot/clear", HTTP_POST, handlePilotClear);
 
   // ${L.corsComment}
   server.on("/api/info", HTTP_OPTIONS, handleOptions);
@@ -1452,6 +1727,9 @@ void setup() {
   server.on("/api/learn", HTTP_OPTIONS, handleOptions);
   server.on("/api/timer", HTTP_OPTIONS, handleOptions);
   server.on("/api/ap-config", HTTP_OPTIONS, handleOptions);
+  server.on("/api/pilot", HTTP_OPTIONS, handleOptions);
+  server.on("/api/remotes", HTTP_OPTIONS, handleOptions);
+  server.on("/api/pilot/clear", HTTP_OPTIONS, handleOptions);
 
   httpUpdater.setup(&server, "/update");
 
@@ -1476,7 +1754,7 @@ void setup() {
   ArduinoOTA.begin();
   Serial.println("[OTA] ${L.otaLine}" + cfg.mdnsHost);
   Serial.println("[HTTP] ${L.httpStarted}");
-  Serial.println("[HTTP] ${L.httpEndpoints} /api/info, /api/send, /api/macro, /api/learn, /api/timer, /api/ap-config, /update");
+  Serial.println("[HTTP] ${L.httpEndpoints} /, /pilot, /config, /api/info, /api/send, /api/macro, /api/learn, /api/timer, /api/ap-config, /api/pilot, /api/remotes, /api/pilot/clear, /update");
   Serial.println("========================================");
   blinkStatus(2);
 }
@@ -1557,8 +1835,10 @@ void loop() {
 export function exportStandaloneHtml(
   devices: RemoteDevice[],
   config: APConfig,
-  macros: IRMacro[] = []
+  macros: IRMacro[] = [],
+  options?: { hostedOnEsp?: boolean }
 ): string {
+  const hostedOnEsp = Boolean(options?.hostedOnEsp);
   const payload = JSON.stringify(devices).replace(/</g, '\\u003c');
   const macrosPayload = JSON.stringify(macros).replace(/</g, '\\u003c');
   const safeSsid = config.apSsid.replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -1633,11 +1913,14 @@ export function exportStandaloneHtml(
 <div class="wrap">
   <div class="card" style="display:flex;flex-direction:column;gap:8px">
     <div class="bar">
-      <h1>Pilot IR (Offline)</h1>
-      <span style="font-size:12px;color:#71717a;font-family:monospace">${safeSsid}</span>
+      <h1>Pilot IR${hostedOnEsp ? ' (ESP8266)' : ' (Offline)'}</h1>
+      <div class="row" style="gap:8px">
+        <span style="font-size:12px;color:#71717a;font-family:monospace">${safeSsid}</span>
+        ${hostedOnEsp ? '<a href="/config" style="font-size:11px;font-weight:600;color:#ea580c;text-decoration:none;white-space:nowrap">AP / Config</a>' : ''}
+      </div>
     </div>
     <div class="row">
-      <input id="ip" value="http://${safeIp}" placeholder="http://192.168.4.1" style="flex:1;font-family:monospace">
+      <input id="ip" value="${hostedOnEsp ? '' : `http://${safeIp}`}" placeholder="http://192.168.4.1" style="flex:1;font-family:monospace">
       <button id="toggleNewDev" type="button" class="btn-muted" style="white-space:nowrap">+ Pilot</button>
     </div>
     <div class="row">
@@ -1787,7 +2070,7 @@ var confirmDelId=null;
 var runningMacro=false;
 var timerMinutes=30;
 
-try{var savedIp=localStorage.getItem(KEY_IP);if(savedIp)ipInput.value=savedIp;}catch(e){}
+${hostedOnEsp ? "ipInput.value=location.origin;" : "try{var savedIp=localStorage.getItem(KEY_IP);if(savedIp)ipInput.value=savedIp;}catch(e){}"}
 ipInput.onchange=function(){try{localStorage.setItem(KEY_IP,ipInput.value);}catch(e){}};
 
 function saveState(){

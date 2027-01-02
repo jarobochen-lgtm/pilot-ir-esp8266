@@ -179,6 +179,12 @@ export interface EspDeviceInfo {
   rxPin: number;
   uptimeSec: number;
   freeHeap: number;
+  hasPilotHtml?: boolean;
+  pilotHtmlBytes?: number;
+  hasRemotesJson?: boolean;
+  remotesJsonBytes?: number;
+  fsTotalBytes?: number;
+  fsUsedBytes?: number;
 }
 
 export interface TransmissionEntry {

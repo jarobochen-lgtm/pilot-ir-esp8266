@@ -927,6 +927,7 @@ export default function App() {
             onChange={setApConfig}
             connection={connection}
             espInfo={espInfo}
+            onUpdateEspInfo={setEspInfo}
             onGoToFirmware={() => setActiveTab('firmware')}
             appMode={appMode}
             onSwitchAppMode={handleSwitchAppMode}
@@ -935,6 +936,7 @@ export default function App() {
             onExportBackup={handleExportBackup}
             onImportBackup={handleImportBackup}
             devices={devices}
+            macros={macros}
             activeDeviceId={activeDeviceId}
             onExportDevice={handleExportDevice}
             onImportRemoteFile={handleImportRemoteFile}

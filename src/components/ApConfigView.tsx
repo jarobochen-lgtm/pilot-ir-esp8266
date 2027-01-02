@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   AlertCircle,
@@ -24,15 +24,23 @@ import {
   BoardPresetId,
   ConnectionSettings,
   EspDeviceInfo,
+  IRMacro,
   IrDatabaseSource,
   RemoteDevice,
   RoomConfig,
 } from '../types/ir';
-import { pushApConfigToEsp } from '../utils/espClient';
+import {
+  buildCompactRemotesPayload,
+  clearEspWebRemote,
+  pingEsp8266,
+  pushApConfigToEsp,
+  uploadPilotHtmlToEsp,
+  uploadRemotesJsonToEsp,
+} from '../utils/espClient';
 import { hapticTest, isHapticsSupported } from '../utils/haptics';
 import { isWakeLockSupported } from '../hooks/useWakeLock';
 import { DEFAULT_IR_DATABASES, parseDatabaseUrl } from '../utils/irDatabaseClient';
-import { sanitizeMdnsHostname } from '../utils/espFirmware';
+import { exportStandaloneHtml, sanitizeMdnsHostname } from '../utils/espFirmware';
 import { filterIpv4Input, isValidIpv4 } from '../utils/networkValidation';
 import {
   type AppUpdateResult,
@@ -47,6 +55,7 @@ interface ApConfigViewProps {
   onChange: (next: APConfig) => void;
   connection: ConnectionSettings;
   espInfo: EspDeviceInfo | null;
+  onUpdateEspInfo?: (info: EspDeviceInfo | null) => void;
   onGoToFirmware: () => void;
   appMode: AppExperienceMode;
   onSwitchAppMode: (mode: AppExperienceMode) => void;
@@ -55,6 +64,7 @@ interface ApConfigViewProps {
   onExportBackup: () => void;
   onImportBackup: (file: File) => Promise<{ ok: boolean; message: string }>;
   devices: RemoteDevice[];
+  macros: IRMacro[];
   activeDeviceId: string;
   onExportDevice: (deviceId: string) => { ok: boolean; message: string };
   onImportRemoteFile: (file: File) => Promise<{ ok: boolean; message: string }>;
@@ -79,6 +89,7 @@ export function ApConfigView({
   onChange,
   connection,
   espInfo,
+  onUpdateEspInfo,
   onGoToFirmware,
   appMode,
   onSwitchAppMode,
@@ -87,6 +98,7 @@ export function ApConfigView({
   onExportBackup,
   onImportBackup,
   devices,
+  macros,
   activeDeviceId,
   onExportDevice,
   onImportRemoteFile,
@@ -117,8 +129,114 @@ export function ApConfigView({
   const [dbError, setDbError] = useState<string | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateResult, setUpdateResult] = useState<AppUpdateResult | null>(null);
+  const [webRemoteFormat, setWebRemoteFormat] = useState<'html' | 'json'>('html');
+  const [webRemoteScope, setWebRemoteScope] = useState<'all' | 'selected'>('all');
+  const [selectedWebIds, setSelectedWebIds] = useState<string[]>(() =>
+    activeDeviceId ? [activeDeviceId] : devices[0] ? [devices[0].id] : []
+  );
+  const [includeMacrosInHtml, setIncludeMacrosInHtml] = useState(true);
+  const [webRemoteBusy, setWebRemoteBusy] = useState<'none' | 'upload' | 'clear'>('none');
+  const [webRemoteFeedback, setWebRemoteFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const remoteFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const espBaseUrl = connection.endpointUrl.replace(/\/+$/, '');
+  const formatKb = (bytes: number) => `${(bytes / 1024).toFixed(1)} KB`;
+
+  const selectedValidWebDevices = useMemo(
+    () => devices.filter((d) => selectedWebIds.includes(d.id)),
+    [devices, selectedWebIds]
+  );
+
+  const targetWebDevices = useMemo(
+    () => (webRemoteScope === 'all' ? devices : selectedValidWebDevices),
+    [webRemoteScope, devices, selectedValidWebDevices]
+  );
+
+  const estimatedWebBytes = useMemo(() => {
+    if (targetWebDevices.length === 0) return 0;
+    const payload =
+      webRemoteFormat === 'html'
+        ? exportStandaloneHtml(
+            targetWebDevices,
+            config,
+            includeMacrosInHtml ? macros : [],
+            { hostedOnEsp: true }
+          )
+        : buildCompactRemotesPayload(targetWebDevices);
+    return new Blob([payload]).size;
+  }, [targetWebDevices, webRemoteFormat, config, includeMacrosInHtml, macros]);
+
+  const toggleWebDevice = (deviceId: string) => {
+    setSelectedWebIds((prev) =>
+      prev.includes(deviceId) ? prev.filter((id) => id !== deviceId) : [...prev, deviceId]
+    );
+  };
+
+  const refreshEspInfoSilently = async () => {
+    if (connection.mode !== 'hardware' || !onUpdateEspInfo) return;
+    const ping = await pingEsp8266(connection, config.apIp);
+    if (ping.ok && ping.info) onUpdateEspInfo(ping.info);
+  };
+
+  const handleUploadWebRemote = async () => {
+    if (targetWebDevices.length === 0) {
+      setWebRemoteFeedback({ ok: false, text: t('ap.webRemoteNoSelected') });
+      return;
+    }
+    setWebRemoteBusy('upload');
+    setWebRemoteFeedback(null);
+    const targetLabel = webRemoteFormat === 'html' ? '/pilot.html' : '/remotes.json';
+    const res =
+      webRemoteFormat === 'html'
+        ? await uploadPilotHtmlToEsp(
+            connection,
+            exportStandaloneHtml(
+              targetWebDevices,
+              config,
+              includeMacrosInHtml ? macros : [],
+              { hostedOnEsp: true }
+            )
+          )
+        : await uploadRemotesJsonToEsp(connection, targetWebDevices);
+    setWebRemoteBusy('none');
+    if (!res.ok) {
+      setWebRemoteFeedback({ ok: false, text: t('ap.webRemoteUploadErr') });
+      return;
+    }
+    const sizeLabel = formatKb(res.bytes);
+    setWebRemoteFeedback({
+      ok: true,
+      text: res.preview
+        ? t('ap.webRemoteUploadPreview', { target: targetLabel, size: sizeLabel })
+        : t('ap.webRemoteUploadOk', { target: targetLabel, size: sizeLabel }),
+    });
+    if (!res.preview) {
+      await refreshEspInfoSilently();
+    }
+  };
+
+  const handleClearWebRemote = async () => {
+    setWebRemoteBusy('clear');
+    setWebRemoteFeedback(null);
+    const target = webRemoteFormat === 'html' ? 'html' : 'json';
+    const targetLabel = target === 'html' ? '/pilot.html' : '/remotes.json';
+    const res = await clearEspWebRemote(connection, target);
+    setWebRemoteBusy('none');
+    if (!res.ok) {
+      setWebRemoteFeedback({ ok: false, text: t('ap.webRemoteClearErr') });
+      return;
+    }
+    setWebRemoteFeedback({
+      ok: true,
+      text: res.preview
+        ? t('ap.webRemoteClearPreview')
+        : t('ap.webRemoteClearOk', { target: targetLabel }),
+    });
+    if (!res.preview) {
+      await refreshEspInfoSilently();
+    }
+  };
 
   const handleCheckUpdate = async () => {
     setCheckingUpdate(true);
@@ -840,6 +958,236 @@ export function ApConfigView({
                 <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 text-red-700" />
               )}
               <span>{backupFeedback.text}</span>
+            </div>
+          )}
+        </div>
+
+        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-6 space-y-3.5">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h2 className="font-display text-base font-semibold text-zinc-900 dark:text-zinc-100">
+                {t('ap.webRemoteTitle')}
+              </h2>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
+                {t('ap.webRemoteSubtitle')}
+              </p>
+            </div>
+            <Globe className="w-4 h-4 text-orange-600 shrink-0 mt-1" />
+          </div>
+
+          <div className="space-y-2">
+            <div className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-300">
+              {t('ap.webRemoteFormatLabel')}
+            </div>
+            <div className="grid grid-cols-1 gap-2">
+              <button
+                type="button"
+                onClick={() => setWebRemoteFormat('html')}
+                className={`p-3 rounded-xl border text-left transition-colors cursor-pointer ${
+                  webRemoteFormat === 'html'
+                    ? 'border-orange-600 bg-orange-50/70 dark:bg-orange-950/30'
+                    : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 hover:border-zinc-300 dark:hover:border-zinc-700'
+                }`}
+              >
+                <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                  {t('ap.webRemoteFormatHtml')}
+                </div>
+                <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5 leading-snug">
+                  {t('ap.webRemoteFormatHtmlHint')}
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => setWebRemoteFormat('json')}
+                className={`p-3 rounded-xl border text-left transition-colors cursor-pointer ${
+                  webRemoteFormat === 'json'
+                    ? 'border-orange-600 bg-orange-50/70 dark:bg-orange-950/30'
+                    : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 hover:border-zinc-300 dark:hover:border-zinc-700'
+                }`}
+              >
+                <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                  {t('ap.webRemoteFormatJson')}
+                </div>
+                <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5 leading-snug">
+                  {t('ap.webRemoteFormatJsonHint')}
+                </div>
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-2 pt-2 border-t border-zinc-100 dark:border-zinc-800">
+            <div className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-300">
+              {t('ap.webRemoteScopeLabel')}
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => setWebRemoteScope('all')}
+                className={`min-h-[36px] px-2.5 py-1.5 text-[11px] font-semibold rounded-lg border cursor-pointer ${
+                  webRemoteScope === 'all'
+                    ? 'bg-zinc-900 text-white border-zinc-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100'
+                    : 'bg-white dark:bg-zinc-950 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-800'
+                }`}
+              >
+                {t('ap.webRemoteScopeAll', { count: devices.length })}
+              </button>
+              <button
+                type="button"
+                onClick={() => setWebRemoteScope('selected')}
+                className={`min-h-[36px] px-2.5 py-1.5 text-[11px] font-semibold rounded-lg border cursor-pointer ${
+                  webRemoteScope === 'selected'
+                    ? 'bg-zinc-900 text-white border-zinc-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100'
+                    : 'bg-white dark:bg-zinc-950 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-800'
+                }`}
+              >
+                {t('ap.webRemoteScopeSelected', { count: selectedValidWebDevices.length })}
+              </button>
+            </div>
+
+            {webRemoteScope === 'selected' && (
+              <div className="max-h-44 overflow-y-auto divide-y divide-zinc-100 dark:divide-zinc-800 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950">
+                {devices.map((dev) => {
+                  const checked = selectedWebIds.includes(dev.id);
+                  const btnCount = dev.buttons.filter((b) => b.role !== 'spacer').length;
+                  return (
+                    <label
+                      key={dev.id}
+                      className="flex items-center justify-between gap-2 px-3 py-2 text-xs cursor-pointer hover:bg-zinc-100/80 dark:hover:bg-zinc-900"
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleWebDevice(dev.id)}
+                          className="w-3.5 h-3.5 accent-orange-600 shrink-0"
+                        />
+                        <span className="truncate font-medium text-zinc-900 dark:text-zinc-100">
+                          {dev.name}
+                        </span>
+                      </span>
+                      <span className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400 shrink-0">
+                        {dev.brand} · {t('ap.webRemoteButtonsCount', { count: btnCount })}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            )}
+
+            {webRemoteFormat === 'html' && (
+              <label className="flex items-center justify-between gap-3 pt-1 cursor-pointer">
+                <span className="text-xs text-zinc-700 dark:text-zinc-300">
+                  {t('ap.webRemoteIncludeMacros')} ({macros.length})
+                </span>
+                <input
+                  type="checkbox"
+                  checked={includeMacrosInHtml}
+                  onChange={(e) => setIncludeMacrosInHtml(e.target.checked)}
+                  className="w-4 h-4 accent-orange-600 shrink-0"
+                />
+              </label>
+            )}
+          </div>
+
+          <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-1 text-[11px] font-mono text-zinc-700 dark:text-zinc-300">
+            <div>{t('ap.webRemoteEstimatedSize', { size: formatKb(estimatedWebBytes) })}</div>
+            {espInfo?.fsTotalBytes ? (
+              <div>
+                {t('ap.webRemoteFsStatus', {
+                  used: Math.round((espInfo.fsUsedBytes ?? 0) / 1024),
+                  total: Math.round(espInfo.fsTotalBytes / 1024),
+                })}
+              </div>
+            ) : null}
+            {espInfo?.hasPilotHtml ? (
+              <div className="text-emerald-700 dark:text-emerald-400">
+                {t('ap.webRemoteCurrentHtml', { size: formatKb(espInfo.pilotHtmlBytes ?? 0) })}
+              </div>
+            ) : null}
+            {espInfo?.hasRemotesJson ? (
+              <div className="text-emerald-700 dark:text-emerald-400">
+                {t('ap.webRemoteCurrentJson', { size: formatKb(espInfo.remotesJsonBytes ?? 0) })}
+              </div>
+            ) : null}
+          </div>
+
+          {connection.mode === 'preview' && (
+            <div className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
+              {t('ap.webRemotePreviewWarning')}
+            </div>
+          )}
+
+          {estimatedWebBytes > 200 * 1024 && (
+            <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 text-[11px] text-amber-900 dark:text-amber-300 flex items-start gap-2">
+              <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+              <span>{t('ap.webRemoteSizeWarning')}</span>
+            </div>
+          )}
+
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={webRemoteBusy !== 'none' || targetWebDevices.length === 0}
+              onClick={handleUploadWebRemote}
+              className="flex-1 min-h-[42px] px-3 py-2 text-xs font-semibold text-white bg-orange-600 hover:bg-orange-500 disabled:opacity-50 rounded-xl flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <Upload className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                {webRemoteBusy === 'upload' ? t('ap.webRemoteUploading') : t('ap.webRemoteUploadBtn')}
+              </span>
+            </button>
+            <button
+              type="button"
+              disabled={webRemoteBusy !== 'none'}
+              onClick={handleClearWebRemote}
+              className="min-h-[42px] px-3 py-2 text-xs font-semibold text-red-700 dark:text-red-400 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 hover:bg-red-100 dark:hover:bg-red-950/60 disabled:opacity-50 rounded-xl flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                {webRemoteBusy === 'clear' ? t('ap.webRemoteClearing') : t('ap.webRemoteClearBtn')}
+              </span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <a
+              href={`${espBaseUrl}/pilot`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="min-h-[36px] px-2.5 py-1.5 text-[11px] font-semibold text-zinc-800 dark:text-zinc-200 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 rounded-lg flex items-center justify-center gap-1.5"
+            >
+              <span>{t('ap.webRemoteOpenPilot')}</span>
+              <ExternalLink className="w-3 h-3 shrink-0" />
+            </a>
+            <a
+              href={`${espBaseUrl}/config`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="min-h-[36px] px-2.5 py-1.5 text-[11px] font-semibold text-zinc-800 dark:text-zinc-200 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 rounded-lg flex items-center justify-center gap-1.5"
+            >
+              <span>{t('ap.webRemoteOpenConfig')}</span>
+              <ExternalLink className="w-3 h-3 shrink-0" />
+            </a>
+          </div>
+
+          <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
+            {t('ap.webRemoteFlashHint')}
+          </p>
+
+          {webRemoteFeedback && (
+            <div
+              className={`p-3 rounded-xl border text-xs flex items-start gap-2 ${
+                webRemoteFeedback.ok
+                  ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-900 text-emerald-900 dark:text-emerald-200'
+                  : 'bg-red-50 dark:bg-red-950/30 border-red-200 dark:border-red-900 text-red-900 dark:text-red-200'
+              }`}
+            >
+              {webRemoteFeedback.ok ? (
+                <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0 text-emerald-700 dark:text-emerald-400" />
+              ) : (
+                <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 text-red-700 dark:text-red-400" />
+              )}
+              <span>{webRemoteFeedback.text}</span>
             </div>
           )}
         </div>
