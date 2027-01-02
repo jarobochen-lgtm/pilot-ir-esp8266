@@ -13,6 +13,8 @@ import {
 } from 'lucide-react';
 import { ConnectionSettings, RemoteDevice, RoomConfig } from '../types/ir';
 import { normalizeEndpointUrl, pingEsp8266 } from '../utils/espClient';
+import { filterEndpointInput, isValidEndpointInput } from '../utils/networkValidation';
+import { useI18n } from '../i18n';
 
 export interface RoomManagerProps {
   roomConfigs: RoomConfig[];
@@ -21,13 +23,6 @@ export interface RoomManagerProps {
   apIpFallback: string;
   onSaveRoom: (room: RoomConfig, previousName?: string) => void;
   onDeleteRoom: (roomId: string) => void;
-}
-
-function formatDeviceCount(count: number): string {
-  if (count === 0) return '0 pilotów';
-  if (count === 1) return '1 pilot';
-  if (count >= 2 && count <= 4) return `${count} piloty`;
-  return `${count} pilotów`;
 }
 
 function sanitizeRoomEndpointInput(raw: string): string {
@@ -44,6 +39,7 @@ export function RoomManagerList({
   onSaveRoom,
   onDeleteRoom,
 }: RoomManagerProps) {
+  const { t, tPlural } = useI18n();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
   const [editUrl, setEditUrl] = useState('');
@@ -96,7 +92,7 @@ export function RoomManagerList({
   const handleSaveEdit = (room: RoomConfig & { implicit?: boolean }) => {
     const trimmedName = editName.trim();
     if (!trimmedName) {
-      setEditError('Nazwa pomieszczenia nie może być pusta.');
+      setEditError(t('rooms.errEmpty'));
       return;
     }
     const lower = trimmedName.toLowerCase();
@@ -104,7 +100,11 @@ export function RoomManagerList({
       (other) => other.id !== room.id && other.name.trim().toLowerCase() === lower
     );
     if (duplicate) {
-      setEditError('Pomieszczenie o tej nazwie już istnieje.');
+      setEditError(t('rooms.errDuplicate'));
+      return;
+    }
+    if (editUrl.trim() && !isValidEndpointInput(editUrl)) {
+      setEditError(t('rooms.errInvalidUrl'));
       return;
     }
     const normalizedUrl = sanitizeRoomEndpointInput(editUrl);
@@ -123,12 +123,16 @@ export function RoomManagerList({
   const handleAddRoom = () => {
     const trimmedName = newName.trim();
     if (!trimmedName) {
-      setNewError('Podaj nazwę pomieszczenia (np. Kuchnia, Biuro).');
+      setNewError(t('rooms.errEmptyNew'));
       return;
     }
     const lower = trimmedName.toLowerCase();
     if (mergedRooms.some((r) => r.name.trim().toLowerCase() === lower)) {
-      setNewError('To pomieszczenie już istnieje na liście — kliknij Edytuj.');
+      setNewError(t('rooms.errDuplicate'));
+      return;
+    }
+    if (newUrl.trim() && !isValidEndpointInput(newUrl)) {
+      setNewError(t('rooms.errInvalidUrl'));
       return;
     }
     const normalizedUrl = sanitizeRoomEndpointInput(newUrl);
@@ -164,7 +168,10 @@ export function RoomManagerList({
         [room.id]: {
           busy: false,
           ok: true,
-          text: `Połączono (${ipLabel}${res.info?.staRssi ? `, ${res.info.staRssi} dBm` : ''})`,
+          text: t('rooms.connected', {
+            ip: ipLabel,
+            rssi: res.info?.staRssi ? `, ${res.info.staRssi} dBm` : '',
+          }),
         },
       }));
     } else {
@@ -173,7 +180,7 @@ export function RoomManagerList({
         [room.id]: {
           busy: false,
           ok: false,
-          text: res.error ?? `Brak odpowiedzi z ${targetUrl}`,
+          text: res.error ?? t('rooms.noResponse', { url: targetUrl }),
         },
       }));
     }
@@ -184,7 +191,7 @@ export function RoomManagerList({
       <div className="space-y-2">
         {mergedRooms.length === 0 ? (
           <p className="text-xs text-zinc-500 dark:text-zinc-400 py-1">
-            Brak zapisanych pomieszczeń. Dodaj pierwsze pomieszczenie poniżej.
+            {t('rooms.empty')}
           </p>
         ) : (
           mergedRooms.map((room) => {
@@ -201,7 +208,7 @@ export function RoomManagerList({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <div>
                       <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-400 mb-1">
-                        Nazwa pomieszczenia
+                        {t('rooms.nameLabel')}
                       </label>
                       <input
                         type="text"
@@ -210,19 +217,22 @@ export function RoomManagerList({
                           setEditName(e.target.value);
                           setEditError(null);
                         }}
-                        placeholder="np. Salon"
+                        placeholder={t('rooms.namePlaceholder')}
                         className="w-full min-h-[38px] px-3 text-xs bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 border border-zinc-300 dark:border-zinc-700 rounded-lg focus:outline-none focus:border-orange-600"
                       />
                     </div>
                     <div>
                       <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-400 mb-1">
-                        Adres ESP8266 (puste = domyślny)
+                        {t('rooms.urlLabel')}
                       </label>
                       <input
                         type="text"
+                        autoComplete="off"
+                        autoCapitalize="none"
+                        spellCheck={false}
                         value={editUrl}
                         onChange={(e) => {
-                          setEditUrl(e.target.value);
+                          setEditUrl(filterEndpointInput(e.target.value));
                           setEditError(null);
                         }}
                         placeholder="http://192.168.1.50"
@@ -242,7 +252,7 @@ export function RoomManagerList({
                       }}
                       className="min-h-[34px] px-3 text-xs font-medium text-zinc-600 dark:text-zinc-300 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg cursor-pointer"
                     >
-                      Anuluj
+                      {t('app.cancel')}
                     </button>
                     <button
                       type="button"
@@ -250,7 +260,7 @@ export function RoomManagerList({
                       className="min-h-[34px] px-3.5 text-xs font-semibold text-white bg-orange-600 hover:bg-orange-500 rounded-lg flex items-center gap-1.5 cursor-pointer"
                     >
                       <Check className="w-3.5 h-3.5" />
-                      <span>Zapisz</span>
+                      <span>{t('app.save')}</span>
                     </button>
                   </div>
                 </div>
@@ -269,7 +279,7 @@ export function RoomManagerList({
                         {room.name}
                       </span>
                       <span className="text-[10.5px] text-zinc-500 dark:text-zinc-400 shrink-0 tabular-nums">
-                        {formatDeviceCount(room.deviceCount)}
+                        {tPlural('plural.remote', room.deviceCount)}
                       </span>
                     </div>
                     <div className="flex items-center gap-1.5 mt-0.5 text-[11px] font-mono min-w-0">
@@ -289,7 +299,9 @@ export function RoomManagerList({
                       >
                         {room.endpointUrl.trim()
                           ? room.endpointUrl
-                          : `Domyślny (${connection.endpointUrl.replace(/^https?:\/\//, '')})`}
+                          : t('rooms.defaultAddr', {
+                              host: connection.endpointUrl.replace(/^https?:\/\//, ''),
+                            })}
                       </span>
                     </div>
                   </div>
@@ -299,17 +311,17 @@ export function RoomManagerList({
                       type="button"
                       disabled={status?.busy}
                       onClick={() => void handleTestRoom(room)}
-                      title="Sprawdź połączenie z ESP8266 w tym pokoju"
+                      title={t('conn.test')}
                       className="min-h-[32px] px-2 text-[11px] font-medium text-zinc-700 dark:text-zinc-200 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-50 rounded-lg flex items-center gap-1 cursor-pointer"
                     >
                       <Activity className="w-3 h-3" />
-                      <span>{status?.busy ? '...' : 'Test'}</span>
+                      <span>{status?.busy ? '...' : t('rooms.test')}</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => startEdit(room)}
-                      aria-label={`Edytuj pomieszczenie ${room.name}`}
-                      title="Edytuj nazwę i adres ESP8266"
+                      aria-label={t('rooms.editAria', { name: room.name })}
+                      title={t('rooms.editTitle')}
                       className="min-w-[32px] min-h-[32px] flex items-center justify-center text-zinc-600 dark:text-zinc-300 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg cursor-pointer"
                     >
                       <Pencil className="w-3.5 h-3.5" />
@@ -320,7 +332,7 @@ export function RoomManagerList({
                         onClick={() =>
                           setConfirmDeleteId((prev) => (prev === room.id ? null : room.id))
                         }
-                        aria-label={`Usuń pomieszczenie ${room.name}`}
+                        aria-label={t('rooms.deleteAria', { name: room.name })}
                         className="min-w-[32px] min-h-[32px] flex items-center justify-center text-zinc-400 hover:text-red-600 rounded-lg cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -349,7 +361,7 @@ export function RoomManagerList({
                 {isConfirmingDelete && !room.implicit && (
                   <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-800 text-[11px]">
                     <span className="text-red-900 dark:text-red-200 truncate">
-                      Usunąć wpis „{room.name}”? Piloty zostaną zachowane.
+                      {t('rooms.deleteConfirm', { name: room.name })}
                     </span>
                     <div className="flex items-center gap-1 shrink-0">
                       <button
@@ -360,14 +372,14 @@ export function RoomManagerList({
                         }}
                         className="px-2 py-0.5 rounded bg-red-600 text-white font-semibold cursor-pointer"
                       >
-                        Tak
+                        {t('app.yes')}
                       </button>
                       <button
                         type="button"
                         onClick={() => setConfirmDeleteId(null)}
                         className="px-2 py-0.5 rounded bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 cursor-pointer"
                       >
-                        Nie
+                        {t('app.no')}
                       </button>
                     </div>
                   </div>
@@ -383,7 +395,7 @@ export function RoomManagerList({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           <input
             type="text"
-            placeholder="Nowy pokój (np. Kuchnia)"
+            placeholder={t('rooms.newNamePlaceholder')}
             value={newName}
             onChange={(e) => {
               setNewName(e.target.value);
@@ -399,10 +411,13 @@ export function RoomManagerList({
           />
           <input
             type="text"
-            placeholder="IP / URL ESP8266 (np. 192.168.1.51)"
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            placeholder={t('rooms.newUrlPlaceholder')}
             value={newUrl}
             onChange={(e) => {
-              setNewUrl(e.target.value);
+              setNewUrl(filterEndpointInput(e.target.value));
               setNewError(null);
             }}
             onKeyDown={(e) => {
@@ -421,7 +436,7 @@ export function RoomManagerList({
           className="w-full min-h-[38px] px-3 text-xs font-semibold text-zinc-900 dark:text-zinc-100 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 rounded-xl flex items-center justify-center gap-1.5 cursor-pointer"
         >
           <Plus className="w-3.5 h-3.5" />
-          <span>Dodaj pomieszczenie</span>
+          <span>{t('rooms.addBtn')}</span>
         </button>
       </div>
     </div>
@@ -438,6 +453,7 @@ export function RoomManagerModal({
   onClose,
   ...props
 }: RoomManagerModalProps) {
+  const { t } = useI18n();
   if (!isOpen) return null;
 
   return (
@@ -456,17 +472,17 @@ export function RoomManagerModal({
             </div>
             <div className="min-w-0">
               <h2 className="font-display text-base font-semibold text-zinc-900 dark:text-zinc-100 truncate">
-                Pomieszczenia i adresy ESP8266
+                {t('rooms.modalTitle')}
               </h2>
               <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-                Przypisz osobny moduł ESP8266 do każdego pokoju.
+                {t('rooms.modalSubtitle')}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Zamknij"
+            aria-label={t('app.close')}
             className="min-w-[34px] min-h-[34px] flex items-center justify-center rounded-xl text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
           >
             <X className="w-4 h-4" />

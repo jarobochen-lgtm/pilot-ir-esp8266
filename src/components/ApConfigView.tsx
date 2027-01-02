@@ -7,6 +7,7 @@ import {
   Download,
   Eye,
   EyeOff,
+  Globe,
   Plus,
   RotateCcw,
   Send,
@@ -30,7 +31,9 @@ import { hapticTest, isHapticsSupported } from '../utils/haptics';
 import { isWakeLockSupported } from '../hooks/useWakeLock';
 import { DEFAULT_IR_DATABASES, parseDatabaseUrl } from '../utils/irDatabaseClient';
 import { sanitizeMdnsHostname } from '../utils/espFirmware';
+import { filterIpv4Input, isValidIpv4 } from '../utils/networkValidation';
 import { RoomManagerList } from './RoomManager';
+import { APP_VERSION, SUPPORTED_LANGUAGES, useI18n } from '../i18n';
 
 interface ApConfigViewProps {
   config: APConfig;
@@ -95,6 +98,7 @@ export function ApConfigView({
   onSaveRoom,
   onDeleteRoom,
 }: ApConfigViewProps) {
+  const { t, lang, setLang } = useI18n();
   const [showPass, setShowPass] = useState(false);
   const [sending, setSending] = useState(false);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
@@ -144,13 +148,21 @@ export function ApConfigView({
 
   const passwordTooShort =
     !config.apOpenNetwork && config.apPassword.trim().length > 0 && config.apPassword.trim().length < 8;
+  const apIpInvalid = !isValidIpv4(config.apIp);
 
   const handlePushToEsp = async (e: React.FormEvent) => {
     e.preventDefault();
     if (passwordTooShort) {
       setFeedback({
         ok: false,
-        text: 'Hasło sieci AP (WPA2) musi mieć co najmniej 8 znaków lub zaznacz sieć otwartą.',
+        text: t('ap.passValidationErr'),
+      });
+      return;
+    }
+    if (apIpInvalid) {
+      setFeedback({
+        ok: false,
+        text: t('ap.ipInvalid'),
       });
       return;
     }
@@ -178,14 +190,14 @@ export function ApConfigView({
               </div>
               <div>
                 <h2 className="font-display text-base font-semibold text-zinc-900 dark:text-zinc-100">
-                  Połączenie z modułem ESP8266
+                  {t('ap.connTitle')}
                 </h2>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                  Tryb:{' '}
+                  {t('ap.connMode')}:{' '}
                   <strong className="text-zinc-800 dark:text-zinc-200">
-                    {connection.mode === 'hardware' ? 'Sprzętowy HTTP' : 'Podgląd lokalny'}
+                    {connection.mode === 'hardware' ? t('ap.connModeHw') : t('ap.connModePreview')}
                   </strong>{' '}
-                  · Adres: <span className="font-mono text-zinc-800 dark:text-zinc-200">{connection.endpointUrl}</span>
+                  · {t('ap.connAddr')}: <span className="font-mono text-zinc-800 dark:text-zinc-200">{connection.endpointUrl}</span>
                   {espInfo?.staConnected && espInfo.staIp && (
                     <>
                       {' '}· STA: <span className="font-mono text-emerald-700 dark:text-emerald-400">{espInfo.staIp}</span>
@@ -199,7 +211,7 @@ export function ApConfigView({
               onClick={onOpenConnection}
               className="min-h-[44px] px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-zinc-900 dark:bg-zinc-100 dark:text-zinc-900 hover:bg-zinc-800 dark:hover:bg-white rounded-xl whitespace-nowrap shrink-0 cursor-pointer"
             >
-              Zmień / Testuj połączenie
+              {t('ap.connBtn')}
             </button>
           </section>
         )}
@@ -208,19 +220,17 @@ export function ApConfigView({
         <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-6 space-y-5">
           <div className="pb-4 border-b border-zinc-100 dark:border-zinc-800">
             <h1 className="font-display text-xl font-semibold text-zinc-900 dark:text-zinc-100">
-              {appMode === 'pilot'
-                ? 'Ustawienia sieci Wi-Fi ESP8266 (AP) i sprzętu'
-                : 'Konfiguracja ESP8266 w trybie Access Point (AP)'}
+              {appMode === 'pilot' ? t('ap.titlePilot') : t('ap.titleStudio')}
             </h1>
             <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-1">
-              ESP8266 tworzy własną sieć Wi-Fi. Połącz telefon z tą siecią, aby sterować pilotem bez routera i internetu.
+              {t('ap.subtitle')}
             </p>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label htmlFor="ap-ssid" className="block text-xs font-medium text-zinc-700 mb-1.5">
-                Nazwa sieci Wi-Fi (SSID AP)
+              <label htmlFor="ap-ssid" className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                {t('ap.ssidLabel')}
               </label>
               <input
                 id="ap-ssid"
@@ -234,8 +244,8 @@ export function ApConfigView({
             </div>
 
             <div>
-              <label htmlFor="ap-pass" className="block text-xs font-medium text-zinc-700 mb-1.5">
-                Hasło sieci AP (WPA2, min. 8 znaków)
+              <label htmlFor="ap-pass" className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                {t('ap.passLabel')}
               </label>
               <div className="relative">
                 <input
@@ -244,13 +254,13 @@ export function ApConfigView({
                   disabled={config.apOpenNetwork}
                   value={config.apOpenNetwork ? '' : config.apPassword}
                   onChange={(e) => onChange({ ...config, apPassword: e.target.value })}
-                  placeholder={config.apOpenNetwork ? 'Sieć otwarta (bez hasła)' : 'Min. 8 znaków'}
+                  placeholder={config.apOpenNetwork ? t('ap.passOpenPlaceholder') : t('ap.passMinPlaceholder')}
                   className="w-full min-h-[44px] pl-3.5 pr-11 py-2 text-sm font-mono border border-zinc-300 rounded-xl disabled:bg-zinc-100 focus:outline-none focus:border-orange-600"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPass((v) => !v)}
-                  aria-label={showPass ? 'Ukryj hasło' : 'Pokaż hasło'}
+                  aria-label={showPass ? t('ap.passHide') : t('ap.passShow')}
                   className="absolute right-1 top-1/2 -translate-y-1/2 w-10 h-10 flex items-center justify-center text-zinc-500 hover:text-zinc-900 cursor-pointer"
                 >
                   {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -258,7 +268,7 @@ export function ApConfigView({
               </div>
               {passwordTooShort && (
                 <p className="text-xs text-red-600 mt-1">
-                  ESP8266 wymaga minimum 8 znaków dla WPA2.
+                  {t('ap.passTooShort')}
                 </p>
               )}
             </div>
@@ -266,28 +276,41 @@ export function ApConfigView({
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
-              <label htmlFor="ap-ip" className="block text-xs font-medium text-zinc-700 mb-1.5">
-                Adres IP modułu (SoftAP)
+              <label htmlFor="ap-ip" className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                {t('ap.ipLabel')}
               </label>
               <input
                 id="ap-ip"
                 type="text"
+                inputMode="decimal"
+                maxLength={15}
+                autoComplete="off"
+                spellCheck={false}
                 required
                 value={config.apIp}
-                onChange={(e) =>
+                aria-invalid={apIpInvalid}
+                onChange={(e) => {
+                  const filtered = filterIpv4Input(e.target.value);
                   onChange({
                     ...config,
-                    apIp: e.target.value,
-                    apGateway: e.target.value,
-                  })
-                }
-                className="w-full min-h-[44px] px-3.5 py-2 text-sm font-mono border border-zinc-300 rounded-xl focus:outline-none focus:border-orange-600"
+                    apIp: filtered,
+                    apGateway: filtered,
+                  });
+                }}
+                className={`w-full min-h-[44px] px-3.5 py-2 text-sm font-mono border rounded-xl focus:outline-none ${
+                  apIpInvalid
+                    ? 'border-red-500 focus:border-red-600'
+                    : 'border-zinc-300 focus:border-orange-600'
+                }`}
               />
+              {apIpInvalid && (
+                <p className="text-xs text-red-600 mt-1">{t('ap.ipInvalid')}</p>
+              )}
             </div>
 
             <div>
-              <label htmlFor="ap-channel" className="block text-xs font-medium text-zinc-700 mb-1.5">
-                Kanał Wi-Fi (1–13)
+              <label htmlFor="ap-channel" className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                {t('ap.channelLabel')}
               </label>
               <select
                 id="ap-channel"
@@ -297,15 +320,15 @@ export function ApConfigView({
               >
                 {Array.from({ length: 13 }, (_, i) => i + 1).map((ch) => (
                   <option key={ch} value={ch}>
-                    Kanał {ch}
+                    CH {ch}
                   </option>
                 ))}
               </select>
             </div>
 
             <div>
-              <label htmlFor="ap-clients" className="block text-xs font-medium text-zinc-700 mb-1.5">
-                Maks. klientów AP
+              <label htmlFor="ap-clients" className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                {t('ap.maxClientsLabel')}
               </label>
               <select
                 id="ap-clients"
@@ -315,7 +338,7 @@ export function ApConfigView({
               >
                 {[1, 2, 3, 4].map((n) => (
                   <option key={n} value={n}>
-                    {n} {n === 1 ? 'urządzenie' : 'urządzenia'}
+                    {n}
                   </option>
                 ))}
               </select>
@@ -325,13 +348,13 @@ export function ApConfigView({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label htmlFor="ap-mdns" className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
-                Nazwa mDNS / hosta OTA (bez .local)
+                {t('ap.mdnsLabel')}
               </label>
               <input
                 id="ap-mdns"
                 type="text"
                 maxLength={32}
-                placeholder="np. ir-salon"
+                placeholder="ir-salon"
                 value={config.mdnsHostname ?? ''}
                 onChange={(e) => onChange({ ...config, mdnsHostname: e.target.value })}
                 onBlur={() =>
@@ -343,7 +366,7 @@ export function ApConfigView({
             <div className="flex flex-col justify-end">
               <div className="min-h-[44px] px-3.5 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 flex items-center text-xs text-zinc-600 dark:text-zinc-400">
                 <span>
-                  Adres w sieci:{' '}
+                  {t('ap.mdnsPreview')}:{' '}
                   <strong className="font-mono text-zinc-900 dark:text-zinc-100">
                     http://{sanitizeMdnsHostname(config.mdnsHostname)}.local
                   </strong>
@@ -360,7 +383,7 @@ export function ApConfigView({
                 onChange={(e) => onChange({ ...config, captivePortal: e.target.checked })}
                 className="w-4 h-4 accent-orange-600"
               />
-              <span className="text-xs font-medium text-zinc-800 dark:text-zinc-200">Captive Portal DNS</span>
+              <span className="text-xs font-medium text-zinc-800 dark:text-zinc-200">{t('ap.captivePortal')}</span>
             </label>
 
             <label className="flex items-center gap-3 p-3 border border-zinc-200 dark:border-zinc-800 rounded-xl cursor-pointer hover:bg-zinc-50 dark:hover:bg-zinc-800/60">
@@ -370,7 +393,7 @@ export function ApConfigView({
                 onChange={(e) => onChange({ ...config, apOpenNetwork: e.target.checked })}
                 className="w-4 h-4 accent-orange-600"
               />
-              <span className="text-xs font-medium text-zinc-800 dark:text-zinc-200">Sieć otwarta (bez hasła)</span>
+              <span className="text-xs font-medium text-zinc-800 dark:text-zinc-200">{t('ap.openNetwork')}</span>
             </label>
 
             <label className="flex items-center gap-3 p-3 border border-zinc-200 dark:border-zinc-800 rounded-xl cursor-pointer hover:bg-zinc-50 dark:hover:bg-zinc-800/60">
@@ -380,7 +403,7 @@ export function ApConfigView({
                 onChange={(e) => onChange({ ...config, apHidden: e.target.checked })}
                 className="w-4 h-4 accent-orange-600"
               />
-              <span className="text-xs font-medium text-zinc-800 dark:text-zinc-200">Ukryj nazwę SSID</span>
+              <span className="text-xs font-medium text-zinc-800 dark:text-zinc-200">{t('ap.hiddenSsid')}</span>
             </label>
           </div>
         </section>
@@ -389,10 +412,10 @@ export function ApConfigView({
         <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-6 space-y-5">
           <div className="pb-4 border-b border-zinc-100 dark:border-zinc-800">
             <h2 className="font-display text-base font-semibold text-zinc-900 dark:text-zinc-100">
-              Płytka ESP8266 i mapowanie pinów IR
+              {t('ap.boardTitle')}
             </h2>
             <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-              Wybierz model płytki lub przypisz własne piny GPIO dla diody nadawczej i odbiornika TSOP.
+              {t('ap.boardSubtitle')}
             </p>
           </div>
 
@@ -410,7 +433,9 @@ export function ApConfigView({
                       : 'bg-white text-zinc-800 border-zinc-200 hover:bg-zinc-50'
                   }`}
                 >
-                  <div className="text-xs font-semibold">{preset.name}</div>
+                  <div className="text-xs font-semibold">
+                    {preset.id === 'custom' ? t('ap.boardCustomName') : preset.name}
+                  </div>
                   <div className={`text-[11px] mt-0.5 ${selected ? 'text-zinc-300' : 'text-zinc-500'}`}>
                     {preset.chip}
                   </div>
@@ -422,7 +447,7 @@ export function ApConfigView({
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
               <label htmlFor="pin-tx" className="block text-xs font-medium text-zinc-700 mb-1.5">
-                Pin nadajnika IR (TX)
+                {t('ap.pinTxLabel')}
               </label>
               <select
                 id="pin-tx"
@@ -440,7 +465,7 @@ export function ApConfigView({
 
             <div>
               <label htmlFor="pin-rx" className="block text-xs font-medium text-zinc-700 mb-1.5">
-                Pin odbiornika IR (RX)
+                {t('ap.pinRxLabel')}
               </label>
               <select
                 id="pin-rx"
@@ -458,7 +483,7 @@ export function ApConfigView({
 
             <div>
               <label htmlFor="ir-freq" className="block text-xs font-medium text-zinc-700 mb-1.5">
-                Nośna IR (kHz)
+                {t('ap.irFreqLabel')}
               </label>
               <select
                 id="ir-freq"
@@ -481,10 +506,10 @@ export function ApConfigView({
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h2 className="font-display text-base font-semibold text-zinc-900 dark:text-zinc-100">
-                Tryb pracy Wi-Fi
+                {t('ap.wifiModeTitle')}
               </h2>
               <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                Samodzielny AP działa całkowicie niezależnie. Tryb AP + STA dodatkowo łączy się z routerem domowym.
+                {t('ap.wifiModeSubtitle')}
               </p>
             </div>
             <div className="flex gap-1 p-1 bg-zinc-100 rounded-xl shrink-0">
@@ -495,7 +520,7 @@ export function ApConfigView({
                   config.wifiMode === 'AP' ? 'bg-white text-zinc-900 shadow-xs' : 'text-zinc-600'
                 }`}
               >
-                Tylko AP
+                {t('ap.wifiModeApOnly')}
               </button>
               <button
                 type="button"
@@ -504,7 +529,7 @@ export function ApConfigView({
                   config.wifiMode === 'AP_STA' ? 'bg-white text-zinc-900 shadow-xs' : 'text-zinc-600'
                 }`}
               >
-                AP + Router (STA)
+                {t('ap.wifiModeApSta')}
               </button>
             </div>
           </div>
@@ -513,19 +538,19 @@ export function ApConfigView({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
               <div>
                 <label className="block text-xs font-medium text-zinc-700 mb-1.5">
-                  Nazwa domowego Wi-Fi (STA SSID)
+                  {t('ap.staSsidLabel')}
                 </label>
                 <input
                   type="text"
                   value={config.staSsid}
                   onChange={(e) => onChange({ ...config, staSsid: e.target.value })}
-                  placeholder="Domowe_WiFi"
+                  placeholder={t('ap.staSsidPlaceholder')}
                   className="w-full min-h-[44px] px-3.5 py-2 text-sm border border-zinc-300 rounded-xl focus:outline-none focus:border-orange-600"
                 />
               </div>
               <div>
                 <label className="block text-xs font-medium text-zinc-700 mb-1.5">
-                  Hasło domowego Wi-Fi
+                  {t('ap.staPassLabel')}
                 </label>
                 <input
                   type="password"
@@ -543,48 +568,48 @@ export function ApConfigView({
       <aside className="lg:col-span-4 space-y-5">
         <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-6 space-y-4">
           <h2 className="font-display text-base font-semibold text-zinc-900 dark:text-zinc-100">
-            Podsumowanie konfiguracji AP
+            {t('ap.summaryTitle')}
           </h2>
 
           <div className="divide-y divide-zinc-100 dark:divide-zinc-800 text-xs">
             <div className="py-2.5 flex justify-between gap-2">
-              <span className="text-zinc-500 dark:text-zinc-400">Sieć AP</span>
+              <span className="text-zinc-500 dark:text-zinc-400">{t('ap.summarySsid')}</span>
               <span className="font-mono font-medium text-zinc-900 dark:text-zinc-100">{config.apSsid}</span>
             </div>
             <div className="py-2.5 flex justify-between gap-2">
-              <span className="text-zinc-500">Zabezpieczenie</span>
-              <span className="font-medium text-zinc-900">
-                {config.apOpenNetwork ? 'Otwarta' : 'WPA2-PSK'}
+              <span className="text-zinc-500 dark:text-zinc-400">{t('ap.summarySec')}</span>
+              <span className="font-medium text-zinc-900 dark:text-zinc-100">
+                {config.apOpenNetwork ? t('ap.summaryOpen') : 'WPA2-PSK'}
               </span>
             </div>
             <div className="py-2.5 flex justify-between gap-2">
-              <span className="text-zinc-500">Adres panelu</span>
-              <span className="font-mono font-medium text-zinc-900">http://{config.apIp}</span>
+              <span className="text-zinc-500 dark:text-zinc-400">{t('ap.summaryPanelAddr')}</span>
+              <span className="font-mono font-medium text-zinc-900 dark:text-zinc-100">http://{config.apIp}</span>
             </div>
             <div className="py-2.5 flex justify-between gap-2">
-              <span className="text-zinc-500">Adres mDNS</span>
-              <span className="font-mono font-medium text-zinc-900">
+              <span className="text-zinc-500 dark:text-zinc-400">{t('ap.summaryMdns')}</span>
+              <span className="font-mono font-medium text-zinc-900 dark:text-zinc-100">
                 http://{sanitizeMdnsHostname(config.mdnsHostname)}.local
               </span>
             </div>
             {espInfo?.staConnected && espInfo.staIp && (
               <div className="py-2.5 flex justify-between gap-2">
-                <span className="text-zinc-500">Adres STA (router)</span>
-                <span className="font-mono font-semibold text-emerald-700">
+                <span className="text-zinc-500 dark:text-zinc-400">{t('ap.summarySta')}</span>
+                <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-400">
                   http://{espInfo.staIp}
                   {espInfo.staRssi ? ` (${espInfo.staRssi} dBm)` : ''}
                 </span>
               </div>
             )}
             <div className="py-2.5 flex justify-between gap-2">
-              <span className="text-zinc-500">Kanał / Klienci</span>
-              <span className="font-mono text-zinc-900 tabular-nums">
+              <span className="text-zinc-500 dark:text-zinc-400">{t('ap.summaryChClients')}</span>
+              <span className="font-mono text-zinc-900 dark:text-zinc-100 tabular-nums">
                 CH {config.apChannel} · max {config.apMaxClients}
               </span>
             </div>
             <div className="py-2.5 flex justify-between gap-2">
-              <span className="text-zinc-500">IR TX / RX</span>
-              <span className="font-mono text-zinc-900">
+              <span className="text-zinc-500 dark:text-zinc-400">IR TX / RX</span>
+              <span className="font-mono text-zinc-900 dark:text-zinc-100">
                 GPIO{config.irTxPin} / GPIO{config.irRxPin}
               </span>
             </div>
@@ -597,7 +622,7 @@ export function ApConfigView({
               className="w-full min-h-[46px] px-4 py-2.5 text-sm font-semibold text-white bg-orange-600 hover:bg-orange-700 disabled:opacity-50 rounded-xl flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
               <Send className="w-4 h-4" />
-              <span>{sending ? 'Wysyłanie...' : 'Wyślij konfigurację do ESP8266'}</span>
+              <span>{sending ? t('ap.pushing') : t('ap.pushBtn')}</span>
             </button>
 
             {appMode === 'studio' ? (
@@ -607,14 +632,14 @@ export function ApConfigView({
                   onClick={onGoToFirmware}
                   className="w-full min-h-[44px] px-4 py-2 text-sm font-semibold text-zinc-900 bg-zinc-100 hover:bg-zinc-200 rounded-xl transition-colors cursor-pointer"
                 >
-                  Wygeneruj gotowy kod .ino
+                  {t('ap.genFirmwareBtn')}
                 </button>
                 <button
                   type="button"
                   onClick={() => onSwitchAppMode('pilot')}
                   className="w-full min-h-[44px] px-4 py-2 text-xs font-semibold text-zinc-700 bg-white border border-zinc-200 hover:bg-zinc-50 rounded-xl transition-colors cursor-pointer"
                 >
-                  Przełącz na widok: Sam Pilot
+                  {t('ap.switchToPilot')}
                 </button>
               </>
             ) : (
@@ -625,14 +650,14 @@ export function ApConfigView({
                   className="w-full min-h-[44px] px-4 py-2 text-sm font-semibold text-zinc-900 bg-zinc-100 hover:bg-zinc-200 rounded-xl flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 >
                   <Download className="w-4 h-4" />
-                  <span>Pobierz pilot offline (HTML)</span>
+                  <span>{t('ap.exportHtmlBtn')}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => onSwitchAppMode('studio')}
                   className="w-full min-h-[44px] px-4 py-2 text-xs font-medium text-zinc-600 bg-white border border-zinc-200 hover:bg-zinc-50 rounded-xl transition-colors cursor-pointer"
                 >
-                  Otwórz tryb zaawansowany (Studio .ino)
+                  {t('ap.switchToStudio')}
                 </button>
               </>
             )}
@@ -646,7 +671,7 @@ export function ApConfigView({
               className="w-full min-h-[42px] px-4 py-2 text-xs font-medium text-zinc-600 hover:text-zinc-900 flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              <span>Przywróć domyślne ustawienia AP</span>
+              <span>{t('ap.resetDefaults')}</span>
             </button>
           </div>
 
@@ -672,10 +697,10 @@ export function ApConfigView({
           <div className="flex items-start justify-between gap-2">
             <div>
               <h2 className="font-display text-base font-semibold text-zinc-900 dark:text-zinc-100">
-                Pomieszczenia i moduły ESP8266
+                {t('ap.roomsTitle')}
               </h2>
               <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-                Ustaw osobny adres IP / mDNS dla każdego pokoju. Piloty automatycznie wysyłają kody do ESP8266 przypisanego do ich pomieszczenia.
+                {t('ap.roomsSubtitle')}
               </p>
             </div>
             <DoorOpen className="w-4 h-4 text-orange-600 shrink-0 mt-1" />
@@ -693,10 +718,10 @@ export function ApConfigView({
         <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-6 space-y-3.5">
           <div>
             <h2 className="font-display text-base font-semibold text-zinc-900 dark:text-zinc-100">
-              Kopia zapasowa pilotów (JSON)
+              {t('ap.backupTitle')}
             </h2>
             <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-              Zapisz wszystkie piloty, przyciski i ustawienia do pliku JSON lub przywróć je na innym telefonie.
+              {t('ap.backupSubtitle')}
             </p>
           </div>
           <input
@@ -711,12 +736,12 @@ export function ApConfigView({
               type="button"
               onClick={() => {
                 onExportBackup();
-                setBackupFeedback({ ok: true, text: 'Pobrano plik kopii zapasowej JSON.' });
+                setBackupFeedback({ ok: true, text: t('ap.backupDownloaded') });
               }}
               className="min-h-[44px] px-3 py-2 text-xs font-semibold text-zinc-900 bg-zinc-100 hover:bg-zinc-200 rounded-xl flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <Download className="w-4 h-4 shrink-0" />
-              <span>Eksportuj</span>
+              <span>{t('ap.export')}</span>
             </button>
             <button
               type="button"
@@ -724,14 +749,14 @@ export function ApConfigView({
               className="min-h-[44px] px-3 py-2 text-xs font-semibold text-zinc-900 bg-white border border-zinc-300 hover:bg-zinc-50 rounded-xl flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <Upload className="w-4 h-4 shrink-0" />
-              <span>Importuj</span>
+              <span>{t('ap.import')}</span>
             </button>
           </div>
-          <div className="pt-3 border-t border-zinc-100 space-y-2.5">
+          <div className="pt-3 border-t border-zinc-100 dark:border-zinc-800 space-y-2.5">
             <div>
-              <div className="text-xs font-semibold text-zinc-900">Pojedynczy pilot z bazy</div>
-              <p className="text-[11px] text-zinc-500 mt-0.5">
-                Wyeksportuj jednego pilota lub zaimportuj plik JSON / Flipper Zero (<span className="font-mono">.ir</span>) bez usuwania obecnych.
+              <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">{t('ap.singleRemoteTitle')}</div>
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                {t('ap.singleRemoteSubtitle')}
               </p>
             </div>
             <input
@@ -744,8 +769,8 @@ export function ApConfigView({
             <select
               value={resolvedExportId}
               onChange={(e) => setSelectedExportId(e.target.value)}
-              aria-label="Wybierz pilota do eksportu"
-              className="w-full min-h-[42px] px-3 py-2 text-xs border border-zinc-300 rounded-xl bg-white focus:outline-none focus:border-orange-600"
+              aria-label={t('ap.exportRemote')}
+              className="w-full min-h-[42px] px-3 py-2 text-xs border border-zinc-300 dark:border-zinc-700 rounded-xl bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-orange-600"
             >
               {devices.map((dev) => (
                 <option key={dev.id} value={dev.id}>
@@ -764,7 +789,7 @@ export function ApConfigView({
                 className="min-h-[42px] px-3 py-2 text-xs font-semibold text-zinc-900 bg-zinc-100 hover:bg-zinc-200 disabled:opacity-50 rounded-xl flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5 shrink-0" />
-                <span>Eksportuj pilota</span>
+                <span>{t('ap.exportRemote')}</span>
               </button>
               <button
                 type="button"
@@ -772,7 +797,7 @@ export function ApConfigView({
                 className="min-h-[42px] px-3 py-2 text-xs font-semibold text-zinc-900 bg-white border border-zinc-300 hover:bg-zinc-50 rounded-xl flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Upload className="w-3.5 h-3.5 shrink-0" />
-                <span>Importuj pilota</span>
+                <span>{t('ap.importRemote')}</span>
               </button>
             </div>
             <button
@@ -781,7 +806,7 @@ export function ApConfigView({
               className="w-full min-h-[40px] px-3 py-2 text-xs font-semibold text-white bg-orange-600 hover:bg-orange-500 rounded-xl flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <Database className="w-3.5 h-3.5 shrink-0" />
-              <span>Pobierz z bazy online (Flipper / GitHub)</span>
+              <span>{t('ap.downloadOnlineDb')}</span>
             </button>
           </div>
           {backupFeedback && (
@@ -806,10 +831,10 @@ export function ApConfigView({
           <div className="flex items-start justify-between gap-2">
             <div>
               <h2 className="font-display text-base font-semibold text-zinc-900 dark:text-zinc-100">
-                Bazy pilotów IR (online)
+                {t('ap.dbTitle')}
               </h2>
               <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-                Dodaj link do repozytorium GitHub (np. Flipper-IRDB) lub bezpośredniego pliku <span className="font-mono">.ir</span> / <span className="font-mono">.json</span>.
+                {t('ap.dbSubtitle')}
               </p>
             </div>
             <Database className="w-4 h-4 text-orange-600 shrink-0 mt-1" />
@@ -818,7 +843,7 @@ export function ApConfigView({
           <div className="space-y-2">
             {irDatabases.length === 0 ? (
               <p className="text-xs text-zinc-500 dark:text-zinc-400 py-1">
-                Brak zapisanych baz. Dodaj adres poniżej lub przywróć domyślne.
+                {t('ap.dbEmpty')}
               </p>
             ) : (
               irDatabases.map((src) => (
@@ -840,12 +865,12 @@ export function ApConfigView({
                       onClick={() => onOpenDatabaseBrowser(src.id)}
                       className="min-h-[32px] px-2.5 text-[11px] font-semibold text-white bg-orange-600 hover:bg-orange-500 rounded-lg cursor-pointer"
                     >
-                      Otwórz
+                      {t('ap.dbOpen')}
                     </button>
                     <button
                       type="button"
                       onClick={() => onChangeIrDatabases(irDatabases.filter((x) => x.id !== src.id))}
-                      aria-label={`Usuń bazę ${src.name}`}
+                      aria-label={`${t('app.delete')} ${src.name}`}
                       className="min-w-[32px] min-h-[32px] flex items-center justify-center text-zinc-400 hover:text-red-600 rounded-lg cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -859,7 +884,7 @@ export function ApConfigView({
           <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800 space-y-2">
             <input
               type="text"
-              placeholder="Nazwa (np. Moja baza TV)"
+              placeholder={t('ap.dbNamePlaceholder')}
               value={newDbName}
               onChange={(e) => {
                 setNewDbName(e.target.value);
@@ -906,15 +931,15 @@ export function ApConfigView({
                 className="flex-1 min-h-[38px] px-3 text-xs font-semibold text-zinc-900 dark:text-zinc-100 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 rounded-xl flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Dodaj bazę</span>
+                <span>{t('ap.dbAdd')}</span>
               </button>
               <button
                 type="button"
                 onClick={() => onChangeIrDatabases(DEFAULT_IR_DATABASES)}
-                title="Przywróć domyślne bazy Flipper-IRDB"
+                title={t('ap.dbDefaults')}
                 className="min-h-[38px] px-3 text-xs font-medium text-zinc-600 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800 rounded-xl cursor-pointer"
               >
-                Domyślne
+                {t('ap.dbDefaults')}
               </button>
             </div>
           </div>
@@ -922,14 +947,52 @@ export function ApConfigView({
 
         <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-6 space-y-4">
           <h2 className="font-display text-base font-semibold text-zinc-900 dark:text-zinc-100">
-            Preferencje i aktualizacja OTA
+            {t('ap.prefsTitle')}
           </h2>
+
+          {/* Language selector (v0.1.2) */}
+          <div className="p-3 border border-zinc-200 dark:border-zinc-800 rounded-xl space-y-2.5">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 flex items-center gap-1.5">
+                  <Globe className="w-3.5 h-3.5 text-orange-600 shrink-0" />
+                  <span>{t('ap.langTitle')}</span>
+                </div>
+                <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                  {t('ap.langSubtitle', { version: `v${APP_VERSION}` })}
+                </div>
+              </div>
+              <span className="font-mono text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 bg-zinc-100 dark:bg-zinc-800 px-2 py-0.5 rounded-md shrink-0">
+                v{APP_VERSION}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {SUPPORTED_LANGUAGES.map((item) => {
+                const selected = lang === item.code;
+                return (
+                  <button
+                    key={item.code}
+                    type="button"
+                    onClick={() => setLang(item.code)}
+                    className={`min-h-[38px] px-3 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
+                      selected
+                        ? 'bg-orange-600 border-orange-600 text-white'
+                        : 'bg-zinc-50 dark:bg-zinc-950 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                    }`}
+                  >
+                    {item.nativeName}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           <div className="p-3 border border-zinc-200 dark:border-zinc-800 rounded-xl space-y-2">
             <label className="flex items-center justify-between gap-3 cursor-pointer">
               <div className="min-w-0">
-                <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">Wibracje (haptyka)</div>
+                <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">{t('ap.hapticsTitle')}</div>
                 <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                  Krótki puls przy wysyłaniu i dłuższy po odebraniu kodu IR.
+                  {t('ap.hapticsSubtitle')}
                 </div>
               </div>
               <input
@@ -943,34 +1006,30 @@ export function ApConfigView({
               <span className="text-[11px] text-zinc-500 dark:text-zinc-400 min-w-0">
                 {hapticStatus ??
                   (isHapticsSupported()
-                    ? 'Przeglądarka zgłasza obsługę wibracji.'
-                    : 'To urządzenie lub przeglądarka (np. iPhone/Safari lub komputer) nie obsługuje wibracji w przeglądarce.')}
+                    ? t('ap.hapticsSupported')
+                    : t('ap.hapticsUnsupported'))}
               </span>
               <button
                 type="button"
                 onClick={() => {
                   if (!isHapticsSupported()) {
-                    setHapticStatus('Brak obsługi wibracji w tej przeglądarce (np. iOS/Safari lub PC).');
+                    setHapticStatus(t('ap.hapticsUnsupported'));
                     return;
                   }
                   const ok = hapticTest();
-                  setHapticStatus(
-                    ok
-                      ? 'Wysłano testowy puls — jeśli nic nie czujesz, sprawdź tryb cichy, oszczędzanie baterii lub uprawnienie VIBRATE w APK.'
-                      : 'System zablokował wibrację (tryb cichy lub oszczędzanie baterii).'
-                  );
+                  setHapticStatus(ok ? t('ap.hapticsTriggered') : t('ap.hapticsUnsupported'));
                 }}
                 className="min-h-[34px] px-3 text-xs font-semibold text-zinc-800 dark:text-zinc-200 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
               >
-                Testuj
+                {t('ap.hapticsTest')}
               </button>
             </div>
           </div>
           <div className="p-3 border border-zinc-200 dark:border-zinc-800 rounded-xl space-y-2.5">
             <label className="flex items-center justify-between gap-3 cursor-pointer">
               <div className="min-w-0">
-                <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">Tryb nocny (Dark Mode)</div>
-                <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Ciemne tło aplikacji wygodniejsze wieczorem.</div>
+                <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">{t('ap.darkTitle')}</div>
+                <div className="text-[11px] text-zinc-500 dark:text-zinc-400">{t('ap.darkSubtitle')}</div>
               </div>
               <input
                 type="checkbox"
@@ -981,8 +1040,8 @@ export function ApConfigView({
             </label>
             <label className="flex items-center justify-between gap-3 pt-2 border-t border-zinc-100 dark:border-zinc-800 cursor-pointer">
               <div className="min-w-0">
-                <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">Blokada edycji (tryb domownika)</div>
-                <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Ukrywa przyciski Edytuj i Uczenie IR na pilocie.</div>
+                <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">{t('ap.lockTitle')}</div>
+                <div className="text-[11px] text-zinc-500 dark:text-zinc-400">{t('ap.lockSubtitle')}</div>
               </div>
               <input
                 type="checkbox"
@@ -993,11 +1052,9 @@ export function ApConfigView({
             </label>
             <label className="flex items-center justify-between gap-3 pt-2 border-t border-zinc-100 dark:border-zinc-800 cursor-pointer">
               <div className="min-w-0">
-                <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">Podtrzymanie ekranu (Wake Lock)</div>
+                <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">{t('ap.wakeLockTitle')}</div>
                 <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                  {isWakeLockSupported()
-                    ? 'Ekran telefonu nie gaśnie podczas korzystania z pilota.'
-                    : 'Ta przeglądarka nie zgłasza obsługi blokady wygaszania ekranu.'}
+                  {isWakeLockSupported() ? t('ap.wakeLockOn') : t('ap.wakeLockOff')}
                 </div>
               </div>
               <input
@@ -1009,13 +1066,13 @@ export function ApConfigView({
             </label>
           </div>
           <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-1.5 text-xs">
-            <div className="font-semibold text-zinc-900 dark:text-zinc-100">Aktualizacja firmware ESP8266 (OTA)</div>
+            <div className="font-semibold text-zinc-900 dark:text-zinc-100">{t('ap.otaTitle')}</div>
             <p className="text-[11px] text-zinc-600 dark:text-zinc-400 leading-relaxed">
-              Wgraj plik <span className="font-mono">.bin</span> przez przeglądarkę bez kabla USB pod adresem{' '}
+              {t('ap.otaDescPrefix')} <span className="font-mono">.bin</span> {t('ap.otaDescMid')}{' '}
               <span className="font-mono text-zinc-900 dark:text-zinc-100">
                 {connection.endpointUrl.replace(/\/+$/, '')}/update
               </span>{' '}
-              (lub z Arduino IDE przez sieć{' '}
+              {t('ap.otaDescIde')}{' '}
               <span className="font-mono">{sanitizeMdnsHostname(config.mdnsHostname)}</span>).
             </p>
           </div>

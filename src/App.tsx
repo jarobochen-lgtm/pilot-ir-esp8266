@@ -44,6 +44,8 @@ import { DatabaseImportModal } from './components/DatabaseImportModal';
 import { ImportRemoteModal } from './components/ImportRemoteModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { SimulatorView } from './components/SimulatorView';
+import { sanitizeIpv4OrFallback } from './utils/networkValidation';
+import { useI18n } from './i18n';
 
 const STORAGE_KEYS = {
   devices: 'ir_studio_devices_v1',
@@ -121,14 +123,19 @@ function loadInitialDevices(): { devices: RemoteDevice[]; activeId: string } {
 }
 
 export default function App() {
+  const { lang, t, tPlural } = useI18n();
   const [initialState] = useState(() => loadInitialDevices());
   const [appMode, setAppMode] = useState<AppExperienceMode>(() => detectInitialAppMode());
   const [activeTab, setActiveTab] = useState<AppTab>('remote');
   const [devices, setDevices] = useState<RemoteDevice[]>(initialState.devices);
   const [activeDeviceId, setActiveDeviceId] = useState<string>(initialState.activeId);
-  const [apConfig, setApConfig] = useState<APConfig>(() =>
-    loadFromStorage(STORAGE_KEYS.apConfig, DEFAULT_AP_CONFIG)
-  );
+  const [apConfig, setApConfig] = useState<APConfig>(() => {
+    const raw = loadFromStorage(STORAGE_KEYS.apConfig, DEFAULT_AP_CONFIG);
+    const apIp = sanitizeIpv4OrFallback(raw.apIp, DEFAULT_AP_CONFIG.apIp);
+    const apGateway = sanitizeIpv4OrFallback(raw.apGateway, apIp);
+    const apSubnet = sanitizeIpv4OrFallback(raw.apSubnet, DEFAULT_AP_CONFIG.apSubnet);
+    return { ...raw, apIp, apGateway, apSubnet };
+  });
   const [connection, setConnection] = useState<ConnectionSettings>(() =>
     loadFromStorage(STORAGE_KEYS.connection, DEFAULT_CONNECTION_SETTINGS)
   );
@@ -247,7 +254,7 @@ export default function App() {
         hapticsEnabled?: unknown;
       };
       if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.devices) || parsed.devices.length === 0) {
-        return { ok: false, message: 'Nieprawidłowy plik kopii — brak listy pilotów.' };
+        return { ok: false, message: t('msg.backupInvalid') };
       }
       const validDevices = parsed.devices.filter((d): d is RemoteDevice => {
         if (!d || typeof d !== 'object') return false;
@@ -255,7 +262,7 @@ export default function App() {
         return typeof rec.id === 'string' && typeof rec.name === 'string' && Array.isArray(rec.buttons);
       });
       if (validDevices.length === 0) {
-        return { ok: false, message: 'Plik kopii nie zawiera poprawnych urządzeń.' };
+        return { ok: false, message: t('msg.backupNoDevices') };
       }
       setDevices(validDevices);
       const nextActive =
@@ -265,7 +272,14 @@ export default function App() {
           : validDevices[0].id;
       setActiveDeviceId(nextActive);
       if (parsed.apConfig && typeof parsed.apConfig === 'object') {
-        setApConfig((prev) => ({ ...prev, ...(parsed.apConfig as Partial<APConfig>) }));
+        const incoming = parsed.apConfig as Partial<APConfig>;
+        setApConfig((prev) => {
+          const merged = { ...prev, ...incoming };
+          const apIp = sanitizeIpv4OrFallback(merged.apIp, DEFAULT_AP_CONFIG.apIp);
+          const apGateway = sanitizeIpv4OrFallback(merged.apGateway, apIp);
+          const apSubnet = sanitizeIpv4OrFallback(merged.apSubnet, DEFAULT_AP_CONFIG.apSubnet);
+          return { ...merged, apIp, apGateway, apSubnet };
+        });
       }
       if (parsed.connection && typeof parsed.connection === 'object') {
         setConnection((prev) => ({ ...prev, ...(parsed.connection as Partial<ConnectionSettings>) }));
@@ -285,10 +299,12 @@ export default function App() {
       if (Array.isArray(extra.rooms)) setRoomConfigs(extra.rooms as RoomConfig[]);
       return {
         ok: true,
-        message: `Zaimportowano ${validDevices.length} ${validDevices.length === 1 ? 'pilota' : 'pilotów'} i ustawienia.`,
+        message: t('msg.backupImported', {
+          remotes: tPlural('plural.remote', validDevices.length),
+        }),
       };
     } catch {
-      return { ok: false, message: 'Nie udało się odczytać pliku JSON.' };
+      return { ok: false, message: t('msg.backupReadError') };
     }
   };
 
@@ -311,20 +327,25 @@ export default function App() {
     const count = merged.addedDevices.length;
     const macroNote =
       merged.addedMacrosCount > 0
-        ? ` oraz ${merged.addedMacrosCount} ${merged.addedMacrosCount === 1 ? 'makro' : 'makra'}`
+        ? t('msg.importedMacrosSuffix', {
+            macros: tPlural('plural.macro', merged.addedMacrosCount),
+          })
         : '';
     return count === 1
-      ? `Dodano pilota „${merged.addedDevices[0].name}”${macroNote} do bazy.`
-      : `Dodano ${count} ${count < 5 ? 'piloty' : 'pilotów'}${macroNote} do bazy.`;
+      ? t('msg.importedOne', { name: merged.addedDevices[0].name, macros: macroNote })
+      : t('msg.importedMany', {
+          remotes: tPlural('plural.remote', count),
+          macros: macroNote,
+        });
   };
 
   const handleExportDevice = (deviceId: string): { ok: boolean; message: string } => {
     const target = devices.find((d) => d.id === deviceId);
     if (!target) {
-      return { ok: false, message: 'Nie znaleziono wybranego pilota.' };
+      return { ok: false, message: t('msg.exportNotFound') };
     }
     const fileName = exportSingleDevice(target, macros);
-    return { ok: true, message: `Wyeksportowano „${target.name}” (${fileName}).` };
+    return { ok: true, message: t('msg.exported', { name: target.name, file: fileName }) };
   };
 
   const handleImportRemoteFile = async (file: File): Promise<{ ok: boolean; message: string }> => {
@@ -341,7 +362,7 @@ export default function App() {
       devices: parsed.data.devices,
       macros: parsed.data.macros,
     });
-    return { ok: true, message: 'Wybierz piloty z pliku, aby dodać je do bazy.' };
+    return { ok: true, message: t('msg.pickRemotesFromFile') };
   };
 
   const handleOpenDatabaseBrowser = (sourceId?: string) => {
@@ -371,8 +392,14 @@ export default function App() {
         dev.id === targetDeviceId ? { ...dev, buttons: [...dev.buttons, ...cloned] } : dev
       )
     );
-    const targetName = devices.find((d) => d.id === targetDeviceId)?.name ?? 'pilota';
-    showToast(`Dodano ${cloned.length} kodów z „${sourceName}” do „${targetName}”.`);
+    const targetName = devices.find((d) => d.id === targetDeviceId)?.name ?? '';
+    showToast(
+      t('msg.appendedCodes', {
+        codes: tPlural('plural.code', cloned.length),
+        source: sourceName,
+        target: targetName,
+      })
+    );
   };
 
   const handleResolvedEndpoint = useCallback((url: string) => {
@@ -473,12 +500,12 @@ export default function App() {
           d.room.trim().toLowerCase() === oldLower ? { ...d, room: room.name.trim() } : d
         )
       );
-      showToast(`Zmieniono nazwę pomieszczenia „${previousName}” → „${room.name}”.`);
+      showToast(t('msg.roomRenamed', { old: previousName, name: room.name }));
     } else {
       showToast(
         room.endpointUrl.trim()
-          ? `Zapisano adres ESP8266 dla „${room.name}”: ${room.endpointUrl}`
-          : `Zapisano pomieszczenie „${room.name}”.`
+          ? t('msg.roomSavedWithUrl', { name: room.name, url: room.endpointUrl })
+          : t('msg.roomSaved', { name: room.name })
       );
     }
   };
@@ -487,7 +514,7 @@ export default function App() {
     const target = roomConfigs.find((r) => r.id === roomId);
     setRoomConfigs((prev) => prev.filter((r) => r.id !== roomId));
     if (target) {
-      showToast(`Usunięto konfigurację pomieszczenia „${target.name}”.`);
+      showToast(t('msg.roomDeleted', { name: target.name }));
     }
   };
 
@@ -512,7 +539,7 @@ export default function App() {
     const copy: RemoteDevice = {
       ...src,
       id: `dev-copy-${stamp}`,
-      name: `${src.name} (kopia)`,
+      name: `${src.name} (${t('msg.copySuffix')})`,
       acState: src.acState ? { ...src.acState } : undefined,
       buttons: src.buttons.map((b, idx) => ({
         ...b,
@@ -653,13 +680,17 @@ export default function App() {
           setLogs((prev) => [
             {
               id: `tx-${Date.now()}`,
-              timestamp: new Date().toLocaleTimeString('pl-PL'),
-              deviceName: `ESP8266 Makro (${resolvedSteps[0].dev.room})`,
+              timestamp: new Date().toLocaleTimeString(
+                ({ pl: 'pl-PL', en: 'en-US', de: 'de-DE', fr: 'fr-FR', uk: 'uk-UA' } as const)[lang]
+              ),
+              deviceName: t('msg.macroLogDevice', { room: resolvedSteps[0].dev.room }),
               buttonLabel: macro.name,
               signal: resolvedSteps[0].sig,
               target: hw.resolvedUrl ?? macroConn.endpointUrl,
               ok: true,
-              note: `Wykonano na ESP8266 (${hw.executed ?? resolvedSteps.length} krok.)`,
+              note: t('msg.macroLogNote', {
+                steps: tPlural('plural.step', hw.executed ?? resolvedSteps.length),
+              }),
             },
             ...prev,
           ].slice(0, 30));
@@ -671,7 +702,11 @@ export default function App() {
       for (let i = 0; i < resolvedSteps.length; i++) {
         if (macroAbortRef.current) break;
         const s = resolvedSteps[i];
-        await handleSendButton(s.dev, { ...s.btn, label: `[Makro] ${s.lbl}`, signal: s.sig });
+        await handleSendButton(s.dev, {
+          ...s.btn,
+          label: `[${t('msg.macroPrefix')}] ${s.lbl}`,
+          signal: s.sig,
+        });
         if (i + 1 < resolvedSteps.length && !macroAbortRef.current) {
           await new Promise<void>((resolve) =>
             window.setTimeout(resolve, Math.max(150, s.delayAfterMs))
@@ -758,13 +793,15 @@ export default function App() {
     const targetUrl = res.resolvedUrl ?? targetConn.endpointUrl;
     const entry: TransmissionEntry = {
       id: `tx-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      timestamp: new Date().toLocaleTimeString('pl-PL'),
+      timestamp: new Date().toLocaleTimeString(
+        ({ pl: 'pl-PL', en: 'en-US', de: 'de-DE', fr: 'fr-FR', uk: 'uk-UA' } as const)[lang]
+      ),
       deviceName: device.name,
       buttonLabel: button.label,
       signal: button.signal,
       target: targetUrl,
       ok: res.ok,
-      note: res.note,
+      note: res.noteKey ? t(res.noteKey, res.noteVars) : res.note,
     };
     setLogs((prev) => [entry, ...prev].slice(0, 30));
   };
@@ -816,7 +853,7 @@ export default function App() {
         : espInfo
           ? `ESP · ${espInfo.ip}`
           : `ESP · ${connection.endpointUrl.replace(/^https?:\/\//, '')}`
-      : 'Połącz z ESP';
+      : t('app.connectEsp');
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F4F5F7] dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 transition-colors duration-200">

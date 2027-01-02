@@ -18,6 +18,7 @@ import {
   fetchAndParseDatabaseEntry,
   fetchDatabaseEntries,
 } from '../utils/irDatabaseClient';
+import { useI18n } from '../i18n';
 
 interface DatabaseImportModalProps {
   isOpen: boolean;
@@ -42,6 +43,7 @@ export function DatabaseImportModal({
   onOpenSettings,
   onClose,
 }: DatabaseImportModalProps) {
+  const { t, tPlural } = useI18n();
   const [selectedSourceId, setSelectedSourceId] = useState<string>('');
   const [customUrl, setCustomUrl] = useState('');
   const [showCustomUrl, setShowCustomUrl] = useState(false);
@@ -208,7 +210,7 @@ export function DatabaseImportModal({
                   setPreview(null);
                   setFileError(null);
                 }}
-                aria-label="Wróć do listy plików"
+                aria-label={t('dbModal.backToList')}
                 className="w-8 h-8 flex items-center justify-center rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-700 cursor-pointer shrink-0"
               >
                 <ArrowLeft className="w-4 h-4" />
@@ -218,20 +220,18 @@ export function DatabaseImportModal({
               <h2 className="font-display text-base font-semibold text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
                 <Database className="w-4 h-4 text-orange-600 shrink-0" />
                 <span className="truncate">
-                  {preview ? previewDevice?.name || 'Podgląd kodów IR' : 'Baza pilotów IR online'}
+                  {preview ? previewDevice?.name || t('dbModal.title') : t('dbModal.title')}
                 </span>
               </h2>
               <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 truncate">
-                {preview
-                  ? `${preview.fileName} · zaznacz kody IR do importu`
-                  : 'Przeglądaj bazy Flipper Zero (.ir) i JSON z GitHuba lub własnego adresu URL.'}
+                {preview ? preview.fileName : t('dbModal.subtitle')}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Zamknij"
+            aria-label={t('app.close')}
             className="w-9 h-9 flex items-center justify-center rounded-xl text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white shrink-0 cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -246,7 +246,7 @@ export function DatabaseImportModal({
                 <select
                   value={selectedSourceId}
                   onChange={(e) => setSelectedSourceId(e.target.value)}
-                  aria-label="Wybierz bazę pilotów"
+                  aria-label={t('dbModal.selectSourceAria')}
                   className="flex-1 min-w-[180px] min-h-[38px] px-3 text-xs font-medium bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 border border-zinc-300 dark:border-zinc-700 rounded-xl focus:outline-none focus:border-orange-600"
                 >
                   {sources.map((src) => (
@@ -275,7 +275,7 @@ export function DatabaseImportModal({
                     disabled={loadingTree || !customUrl.trim()}
                     className="min-h-[38px] px-3 text-xs font-semibold text-white bg-orange-600 hover:bg-orange-500 disabled:opacity-45 rounded-xl cursor-pointer shrink-0"
                   >
-                    Otwórz
+                    {t('ap.dbOpen')}
                   </button>
                 </form>
               )}
@@ -285,7 +285,7 @@ export function DatabaseImportModal({
                 onClick={() => setShowCustomUrl((v) => !v)}
                 className="min-h-[38px] px-2.5 text-xs font-medium text-zinc-700 dark:text-zinc-200 bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800 rounded-xl cursor-pointer whitespace-nowrap"
               >
-                {showCustomUrl ? 'Zapisane bazy' : 'Własny URL'}
+                {showCustomUrl ? t('ap.dbTitle') : t('dbModal.customUrl')}
               </button>
 
               {!showCustomUrl && activeSource && (
@@ -293,8 +293,8 @@ export function DatabaseImportModal({
                   type="button"
                   disabled={loadingTree}
                   onClick={() => void loadFromUrl(activeSource.url, true)}
-                  title="Odśwież listę z GitHuba"
-                  aria-label="Odśwież listę"
+                  title={t('dbModal.refresh')}
+                  aria-label={t('dbModal.refresh')}
                   className="min-w-[38px] min-h-[38px] flex items-center justify-center text-zinc-600 dark:text-zinc-300 bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800 rounded-xl cursor-pointer"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${loadingTree ? 'animate-spin' : ''}`} />
@@ -307,8 +307,8 @@ export function DatabaseImportModal({
                   onClose();
                   onOpenSettings();
                 }}
-                title="Zarządzaj adresami baz w ustawieniach"
-                aria-label="Ustawienia baz"
+                title={t('dbModal.settings')}
+                aria-label={t('dbModal.settings')}
                 className="min-w-[38px] min-h-[38px] flex items-center justify-center text-zinc-600 dark:text-zinc-300 bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800 rounded-xl cursor-pointer"
               >
                 <Settings className="w-3.5 h-3.5" />
@@ -326,7 +326,7 @@ export function DatabaseImportModal({
                       setQuery(e.target.value);
                       setVisibleLimit(PAGE_SIZE);
                     }}
-                    placeholder="Szukaj marki lub modelu (np. Samsung, LG, Pioneer, Sony)..."
+                    placeholder={t('dbModal.searchPlaceholder')}
                     className="w-full min-h-[38px] pl-8 pr-3 text-xs bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 border border-zinc-300 dark:border-zinc-700 rounded-xl focus:outline-none focus:border-orange-600"
                   />
                 </div>
@@ -345,7 +345,7 @@ export function DatabaseImportModal({
                           : 'bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800'
                       }`}
                     >
-                      Wszystkie ({entries.length})
+                      {t('dbModal.allCategories')} ({entries.length})
                     </button>
                     {categories.map(([cat, count]) => (
                       <button
@@ -384,7 +384,7 @@ export function DatabaseImportModal({
               <div className="py-12 flex flex-col items-center justify-center gap-2.5 text-xs text-zinc-500 dark:text-zinc-400">
                 <Loader2 className="w-6 h-6 animate-spin text-orange-600" />
                 <span>
-                  {loadingFile ? 'Pobieranie i odczyt kodów IR...' : 'Pobieranie listy pilotów z bazy...'}
+                  {loadingFile ? t('dbModal.loadingFile') : t('dbModal.loading')}
                 </span>
               </div>
             ) : treeError ? (
@@ -397,13 +397,13 @@ export function DatabaseImportModal({
                   onClick={() => setShowCustomUrl(true)}
                   className="min-h-[36px] px-3.5 text-xs font-semibold text-zinc-800 dark:text-zinc-200 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 rounded-xl cursor-pointer"
                 >
-                  Wklej inny adres URL
+                  {t('dbModal.pasteOtherUrl')}
                 </button>
               </div>
             ) : sources.length === 0 && !showCustomUrl ? (
               <div className="py-10 text-center space-y-3">
                 <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                  Brak zapisanych adresów baz. Dodaj repozytorium GitHub w ustawieniach lub wpisz własny URL.
+                  {t('dbModal.emptySources')}
                 </p>
                 <button
                   type="button"
@@ -413,18 +413,18 @@ export function DatabaseImportModal({
                   }}
                   className="min-h-[38px] px-4 text-xs font-semibold text-white bg-orange-600 hover:bg-orange-500 rounded-xl cursor-pointer"
                 >
-                  Otwórz ustawienia
+                  {t('dbModal.openSettings')}
                 </button>
               </div>
             ) : visibleEntries.length === 0 ? (
               <div className="py-10 text-center text-xs text-zinc-500 dark:text-zinc-400">
-                Brak plików pasujących do wyszukiwania.
+                {t('dbModal.noMatches')}
               </div>
             ) : (
               <div className="space-y-1">
                 {truncated && (
                   <p className="text-[11px] text-amber-700 dark:text-amber-400 pb-2">
-                    Lista jest bardzo duża — GitHub zwrócił część drzewa. Możesz wpisać w ustawieniach link do konkretnego podfolderu (np. .../tree/main/TVs).
+                    {t('dbModal.truncated')}
                   </p>
                 )}
                 <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
@@ -460,7 +460,10 @@ export function DatabaseImportModal({
                     onClick={() => setVisibleLimit((prev) => prev + PAGE_SIZE)}
                     className="w-full mt-2 min-h-[38px] text-xs font-semibold text-zinc-700 dark:text-zinc-200 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 rounded-xl cursor-pointer"
                   >
-                    Pokaż więcej ({filteredEntries.length - visibleLimit} pozostało)
+                    {t('dbModal.showMore', {
+                      shown: Math.min(visibleLimit, filteredEntries.length),
+                      total: filteredEntries.length,
+                    })}
                   </button>
                 )}
               </div>
@@ -470,7 +473,7 @@ export function DatabaseImportModal({
               {preview.devices.length > 1 && (
                 <div className="flex items-center gap-2">
                   <label className="text-xs text-zinc-500 dark:text-zinc-400 shrink-0">
-                    Pilot w pliku:
+                    {t('dbModal.deviceInFile')}
                   </label>
                   <select
                     value={previewDeviceIdx}
@@ -483,7 +486,7 @@ export function DatabaseImportModal({
                   >
                     {preview.devices.map((d, idx) => (
                       <option key={d.id} value={idx}>
-                        {d.name} ({d.buttons.length} kodów)
+                        {d.name} ({tPlural('plural.code', d.buttons.length)})
                       </option>
                     ))}
                   </select>
@@ -492,7 +495,7 @@ export function DatabaseImportModal({
 
               <div className="flex items-center justify-between text-xs pb-2 border-b border-zinc-100 dark:border-zinc-800">
                 <span className="text-zinc-600 dark:text-zinc-400">
-                  Wybrano kodów: <strong className="text-zinc-900 dark:text-zinc-100">{selectedBtnIds.length}</strong> / {previewDevice.buttons.length}
+                  {t('dbModal.selectedCodes')} <strong className="text-zinc-900 dark:text-zinc-100">{selectedBtnIds.length}</strong> / {previewDevice.buttons.length}
                 </span>
                 <button
                   type="button"
@@ -503,7 +506,7 @@ export function DatabaseImportModal({
                   }
                   className="font-semibold text-orange-600 hover:text-orange-500 cursor-pointer"
                 >
-                  {allPreviewSelected ? 'Odznacz wszystkie' : 'Zaznacz wszystkie'}
+                  {allPreviewSelected ? t('importModal.deselectAll') : t('importModal.selectAll')}
                 </button>
               </div>
 
@@ -548,15 +551,15 @@ export function DatabaseImportModal({
             <>
               <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
                 {entries.length > 0
-                  ? `Znaleziono: ${filteredEntries.length} ${filteredEntries.length === 1 ? 'plik' : 'plików'}`
-                  : 'Wybierz bazę lub wklej adres URL'}
+                  ? t('dbModal.foundFiles', { files: tPlural('plural.file', filteredEntries.length) })
+                  : t('dbModal.pickSourceFooter')}
               </span>
               <button
                 type="button"
                 onClick={onClose}
                 className="min-h-[40px] px-4 py-2 text-xs font-semibold text-zinc-700 dark:text-zinc-200 bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800 rounded-xl cursor-pointer"
               >
-                Zamknij
+                {t('app.close')}
               </button>
             </>
           ) : (
@@ -569,7 +572,12 @@ export function DatabaseImportModal({
                   className="min-h-[40px] px-3.5 py-2 text-xs font-semibold text-zinc-900 dark:text-zinc-100 bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-40 rounded-xl flex items-center gap-1.5 cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>Dodaj do „{activeDevice.name}”</span>
+                  <span>
+                    {t('dbModal.appendToActive', {
+                      name: activeDevice.name,
+                      count: selectedBtnIds.length,
+                    })}
+                  </span>
                 </button>
               ) : (
                 <span />
@@ -581,7 +589,7 @@ export function DatabaseImportModal({
                 className="min-h-[40px] px-4 py-2 text-xs font-semibold text-white bg-orange-600 hover:bg-orange-500 disabled:opacity-40 rounded-xl flex items-center gap-1.5 cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
-                <span>Importuj jako nowy pilot ({selectedBtnIds.length})</span>
+                <span>{t('dbModal.importAsNew', { count: selectedBtnIds.length })}</span>
               </button>
             </>
           )}

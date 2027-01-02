@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Check, Download, X } from 'lucide-react';
 import { RemoteDevice } from '../types/ir';
+import { useI18n } from '../i18n';
 
 interface ImportRemoteModalProps {
   isOpen: boolean;
@@ -17,6 +18,7 @@ export function ImportRemoteModal({
   onConfirm,
   onClose,
 }: ImportRemoteModalProps) {
+  const { t, tPlural } = useI18n();
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
   useEffect(() => {
@@ -57,16 +59,16 @@ export function ImportRemoteModal({
         <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-zinc-100">
           <div className="min-w-0">
             <h2 className="font-display text-base font-semibold text-zinc-900">
-              Wybierz piloty do importu
+              {t('importModal.title')}
             </h2>
             <p className="text-xs text-zinc-500 mt-0.5 truncate" title={fileName}>
-              Plik: {fileName}
+              {t('importModal.file', { name: fileName })}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Zamknij"
+            aria-label={t('app.close')}
             className="w-9 h-9 flex items-center justify-center rounded-xl text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 shrink-0 cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -75,14 +77,14 @@ export function ImportRemoteModal({
 
         <div className="px-5 py-3 flex items-center justify-between border-b border-zinc-100 bg-zinc-50/70">
           <span className="text-xs font-medium text-zinc-600">
-            Zaznaczono: <strong className="text-zinc-900">{selectedIds.length}</strong> / {devices.length}
+            {t('importModal.selected')} <strong className="text-zinc-900">{selectedIds.length}</strong> / {devices.length}
           </span>
           <button
             type="button"
             onClick={toggleAll}
             className="text-xs font-semibold text-orange-600 hover:text-orange-700 cursor-pointer"
           >
-            {allSelected ? 'Odznacz wszystkie' : 'Zaznacz wszystkie'}
+            {allSelected ? t('importModal.deselectAll') : t('importModal.selectAll')}
           </button>
         </div>
 
@@ -109,7 +111,7 @@ export function ImportRemoteModal({
                 <div className="min-w-0 flex-1">
                   <div className="text-sm font-semibold text-zinc-900 truncate">{dev.name}</div>
                   <div className="text-xs text-zinc-500 truncate">
-                    {dev.brand} · {dev.room} · {irCount} przycisków
+                    {dev.brand} · {dev.room} · {tPlural('plural.button', irCount)}
                   </div>
                 </div>
               </button>
@@ -123,7 +125,7 @@ export function ImportRemoteModal({
             onClick={onClose}
             className="min-h-[42px] px-4 py-2 text-xs font-semibold text-zinc-700 bg-white border border-zinc-300 hover:bg-zinc-50 rounded-xl cursor-pointer"
           >
-            Anuluj
+            {t('app.cancel')}
           </button>
           <button
             type="button"
@@ -132,9 +134,7 @@ export function ImportRemoteModal({
             className="min-h-[42px] px-4 py-2 text-xs font-semibold text-white bg-orange-600 hover:bg-orange-700 disabled:opacity-40 rounded-xl flex items-center gap-1.5 cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
-            <span>
-              Importuj ({selectedIds.length})
-            </span>
+            <span>{t('importModal.confirm', { count: selectedIds.length })}</span>
           </button>
         </div>
       </div>

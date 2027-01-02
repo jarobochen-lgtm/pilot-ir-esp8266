@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { X, Wifi, CheckCircle2, AlertCircle } from 'lucide-react';
 import { ConnectionSettings, EspDeviceInfo } from '../types/ir';
 import { pingEsp8266 } from '../utils/espClient';
+import { filterEndpointInput, isValidEndpointInput } from '../utils/networkValidation';
+import { useI18n } from '../i18n';
 
 function formatEndpointUrl(raw: string, fallbackIp: string): string {
   const cleaned = raw.trim().replace(/\/+$/, '');
@@ -31,6 +33,7 @@ export function ConnectionModal({
   onUpdateEspInfo,
   apIpFallback,
 }: ConnectionModalProps) {
+  const { t } = useI18n();
   const [draftUrl, setDraftUrl] = useState(settings.endpointUrl);
   const [draftMode, setDraftMode] = useState<'hardware' | 'preview'>(settings.mode);
   const [draftTimeout, setDraftTimeout] = useState(settings.timeoutMs);
@@ -48,7 +51,13 @@ export function ConnectionModal({
 
   if (!isOpen) return null;
 
+  const urlInvalid = draftUrl.trim().length > 0 && !isValidEndpointInput(draftUrl);
+
   const handleTest = async () => {
+    if (urlInvalid) {
+      setTestResult({ ok: false, text: t('conn.urlInvalid') });
+      return;
+    }
     setTesting(true);
     setTestResult(null);
     const normalized = formatEndpointUrl(draftUrl, apIpFallback);
@@ -69,18 +78,27 @@ export function ConnectionModal({
           : '';
       setTestResult({
         ok: true,
-        text: `Połączono z ESP8266 (${res.info.apSsid} · AP: ${res.info.ip}${staPart} · TX GPIO${res.info.txPin})`,
+        text: t('conn.connected', {
+          ssid: res.info.apSsid,
+          ip: res.info.ip,
+          sta: staPart,
+          tx: res.info.txPin,
+        }),
       });
     } else {
       onUpdateEspInfo(null);
       setTestResult({
         ok: false,
-        text: res.error ?? 'Nie udało się połączyć z modułem ESP8266.',
+        text: res.error ?? t('conn.errorGeneric'),
       });
     }
   };
 
   const handleSave = () => {
+    if (urlInvalid) {
+      setTestResult({ ok: false, text: t('conn.urlInvalid') });
+      return;
+    }
     onSaveSettings({
       endpointUrl: formatEndpointUrl(draftUrl, apIpFallback),
       mode: draftMode,
@@ -96,19 +114,19 @@ export function ConnectionModal({
       aria-modal="true"
       aria-labelledby="conn-modal-title"
     >
-      <div className="w-full sm:max-w-lg bg-white rounded-t-3xl sm:rounded-2xl border border-zinc-200 p-6 shadow-xl">
-        <div className="flex items-center justify-between gap-4 pb-4 border-b border-zinc-100">
+      <div className="w-full sm:max-w-lg bg-white dark:bg-zinc-900 rounded-t-3xl sm:rounded-2xl border border-zinc-200 dark:border-zinc-800 p-6 shadow-xl">
+        <div className="flex items-center justify-between gap-4 pb-4 border-b border-zinc-100 dark:border-zinc-800">
           <div className="flex items-center gap-2.5">
-            <Wifi className="w-5 h-5 text-zinc-800" />
-            <h2 id="conn-modal-title" className="font-display text-lg font-semibold text-zinc-900">
-              Połączenie z modułem ESP8266
+            <Wifi className="w-5 h-5 text-zinc-800 dark:text-zinc-200" />
+            <h2 id="conn-modal-title" className="font-display text-lg font-semibold text-zinc-900 dark:text-zinc-100">
+              {t('conn.title')}
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Zamknij okno"
-            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 transition-colors cursor-pointer"
+            aria-label={t('app.close')}
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -116,62 +134,71 @@ export function ConnectionModal({
 
         <div className="mt-5 space-y-5">
           <div>
-            <span className="block text-sm font-medium text-zinc-800 mb-2">Tryb pracy interfejsu</span>
-            <div className="grid grid-cols-2 gap-2 p-1 bg-zinc-100 rounded-xl">
+            <span className="block text-sm font-medium text-zinc-800 dark:text-zinc-200 mb-2">
+              {t('conn.modeLabel')}
+            </span>
+            <div className="grid grid-cols-2 gap-2 p-1 bg-zinc-100 dark:bg-zinc-800 rounded-xl">
               <button
                 type="button"
                 onClick={() => setDraftMode('hardware')}
                 className={`min-h-[44px] px-3 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer ${
                   draftMode === 'hardware'
-                    ? 'bg-white text-zinc-900 shadow-xs'
-                    : 'text-zinc-600 hover:text-zinc-900'
+                    ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-xs'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white'
                 }`}
               >
-                Prawdziwy ESP8266
+                {t('conn.modeHardware')}
               </button>
               <button
                 type="button"
                 onClick={() => setDraftMode('preview')}
                 className={`min-h-[44px] px-3 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer ${
                   draftMode === 'preview'
-                    ? 'bg-white text-zinc-900 shadow-xs'
-                    : 'text-zinc-600 hover:text-zinc-900'
+                    ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-xs'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white'
                 }`}
               >
-                Tryb podglądu
+                {t('conn.modePreview')}
               </button>
             </div>
-            <p className="mt-2 text-xs text-zinc-500 leading-relaxed">
-              W trybie AP użyj <span className="font-mono text-zinc-700">http://{apIpFallback}</span>.
-              W trybie <strong className="text-zinc-700">AP + Router (STA)</strong> wpisz adres IP z routera lub stały adres{' '}
-              <span className="font-mono text-zinc-700">http://ir-pilot.local</span> (mDNS).
+            <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
+              {t('conn.subtitle')} <span className="font-mono text-zinc-700 dark:text-zinc-300">http://{apIpFallback}</span> /{' '}
+              <span className="font-mono text-zinc-700 dark:text-zinc-300">http://ir-pilot.local</span>
             </p>
           </div>
 
           <div>
-            <label htmlFor="esp-url-input" className="block text-sm font-medium text-zinc-800 mb-1.5">
-              Adres API modułu ESP8266
+            <label htmlFor="esp-url-input" className="block text-sm font-medium text-zinc-800 dark:text-zinc-200 mb-1.5">
+              {t('conn.urlLabel')}
             </label>
             <div className="flex flex-wrap gap-2">
               <input
                 id="esp-url-input"
                 type="text"
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
                 value={draftUrl}
-                onChange={(e) => setDraftUrl(e.target.value)}
-                placeholder="http://192.168.4.1 lub http://ir-pilot.local"
-                className="flex-1 min-w-[200px] min-h-[44px] px-3.5 py-2 text-sm font-mono bg-white border border-zinc-300 rounded-xl focus:outline-none focus:border-orange-600"
+                aria-invalid={urlInvalid}
+                onChange={(e) => setDraftUrl(filterEndpointInput(e.target.value))}
+                placeholder="http://192.168.4.1"
+                className={`flex-1 min-w-[200px] min-h-[44px] px-3.5 py-2 text-sm font-mono bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 border rounded-xl focus:outline-none ${
+                  urlInvalid
+                    ? 'border-red-500 focus:border-red-600'
+                    : 'border-zinc-300 dark:border-zinc-700 focus:border-orange-600'
+                }`}
               />
               <button
                 type="button"
                 onClick={() => setDraftUrl(`http://${apIpFallback}`)}
-                className="px-3 min-h-[44px] text-xs font-medium text-zinc-700 bg-zinc-100 hover:bg-zinc-200 rounded-xl whitespace-nowrap shrink-0 cursor-pointer"
+                className="px-3 min-h-[44px] text-xs font-medium text-zinc-700 dark:text-zinc-200 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 rounded-xl whitespace-nowrap shrink-0 cursor-pointer"
               >
-                Adres AP
+                {t('conn.infoApIp')}
               </button>
               <button
                 type="button"
                 onClick={() => setDraftUrl('http://ir-pilot.local')}
-                className="px-3 min-h-[44px] text-xs font-medium text-zinc-700 bg-zinc-100 hover:bg-zinc-200 rounded-xl whitespace-nowrap shrink-0 cursor-pointer"
+                className="px-3 min-h-[44px] text-xs font-medium text-zinc-700 dark:text-zinc-200 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 rounded-xl whitespace-nowrap shrink-0 cursor-pointer"
               >
                 ir-pilot.local
               </button>
@@ -181,15 +208,18 @@ export function ConnectionModal({
                   onClick={() => setDraftUrl(`http://${espInfo.staIp}`)}
                   className="px-3 min-h-[44px] text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  Użyj IP STA ({espInfo.staIp})
+                  {t('conn.infoStaIp')} ({espInfo.staIp})
                 </button>
               )}
             </div>
+            {urlInvalid && (
+              <p className="mt-1.5 text-xs text-red-600">{t('conn.urlInvalid')}</p>
+            )}
           </div>
 
           <div>
-            <label htmlFor="esp-timeout-input" className="block text-sm font-medium text-zinc-800 mb-1.5">
-              Limit czasu żądania (ms)
+            <label htmlFor="esp-timeout-input" className="block text-sm font-medium text-zinc-800 dark:text-zinc-200 mb-1.5">
+              {t('conn.timeoutLabel')}
             </label>
             <input
               id="esp-timeout-input"
@@ -199,7 +229,7 @@ export function ConnectionModal({
               step={250}
               value={draftTimeout}
               onChange={(e) => setDraftTimeout(Number(e.target.value) || 2500)}
-              className="w-36 min-h-[44px] px-3.5 py-2 text-sm font-mono bg-white border border-zinc-300 rounded-xl focus:outline-none focus:border-orange-600"
+              className="w-36 min-h-[44px] px-3.5 py-2 text-sm font-mono bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 border border-zinc-300 dark:border-zinc-700 rounded-xl focus:outline-none focus:border-orange-600"
             />
           </div>
 
@@ -221,8 +251,10 @@ export function ConnectionModal({
           )}
 
           {espInfo && !testResult && (
-            <div className="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200 text-xs text-zinc-600 space-y-1">
-              <div className="font-medium text-zinc-900">Ostatnie dane z płytki</div>
+            <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-600 dark:text-zinc-400 space-y-1">
+              <div className="font-medium text-zinc-900 dark:text-zinc-100">
+                {t('conn.infoChip')} · {t('conn.infoApIp')}
+              </div>
               <div className="font-mono">
                 {espInfo.apSsid} · AP: {espInfo.ip}
                 {espInfo.staConnected && espInfo.staIp ? ` · STA: ${espInfo.staIp}` : ''} · TX GPIO{espInfo.txPin} · RX GPIO{espInfo.rxPin}
@@ -231,21 +263,22 @@ export function ConnectionModal({
           )}
         </div>
 
-        <div className="mt-6 pt-4 border-t border-zinc-100 flex flex-col sm:flex-row gap-2.5 justify-end">
+        <div className="mt-6 pt-4 border-t border-zinc-100 dark:border-zinc-800 flex flex-col sm:flex-row gap-2.5 justify-end">
           <button
             type="button"
             onClick={handleTest}
-            disabled={testing}
-            className="min-h-[44px] px-4 py-2 text-sm font-medium text-zinc-800 bg-zinc-100 hover:bg-zinc-200 disabled:opacity-50 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+            disabled={testing || urlInvalid}
+            className="min-h-[44px] px-4 py-2 text-sm font-medium text-zinc-800 dark:text-zinc-200 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 disabled:opacity-50 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
           >
-            {testing ? 'Sprawdzanie...' : 'Testuj połączenie'}
+            {testing ? t('conn.testing') : t('conn.test')}
           </button>
           <button
             type="button"
             onClick={handleSave}
-            className="min-h-[44px] px-5 py-2 text-sm font-semibold text-white bg-orange-600 hover:bg-orange-700 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+            disabled={urlInvalid}
+            className="min-h-[44px] px-5 py-2 text-sm font-semibold text-white bg-orange-600 hover:bg-orange-700 disabled:opacity-50 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
           >
-            Zapisz ustawienia
+            {t('conn.save')}
           </button>
         </div>
       </div>

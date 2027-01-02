@@ -11,6 +11,7 @@ import {
 import { pollIrLearning, resolveRoomConnection, startIrLearning } from '../utils/espClient';
 import { hapticCapture } from '../utils/haptics';
 import { parseProntoHex } from '../utils/irFormats';
+import { useI18n } from '../i18n';
 
 interface LearnViewProps {
   devices: RemoteDevice[];
@@ -32,10 +33,9 @@ export function LearnView({
   onAssignSignal,
   hapticsEnabled,
 }: LearnViewProps) {
+  const { t } = useI18n();
   const [listening, setListening] = useState(false);
-  const [statusMessage, setStatusMessage] = useState<string>(
-    'Skieruj oryginalny pilot w stronę odbiornika TSOP na ESP8266 i rozpocznij nasłuch.'
-  );
+  const [statusMessage, setStatusMessage] = useState<string>('');
   const [captured, setCaptured] = useState<CapturedSignal | null>(null);
 
   const [targetDeviceId, setTargetDeviceId] = useState(devices[0]?.id ?? '');
@@ -69,10 +69,10 @@ export function LearnView({
       maxSpace,
       stable,
       badge: stable
-        ? 'Stabilny sygnał'
+        ? t('learn.stable')
         : isShort
-          ? 'Krótka ramka'
-          : 'Nietypowa ramka (sprawdź powtórzenie)',
+          ? t('learn.shortFrame')
+          : t('learn.unusualFrame'),
     };
   })();
 
@@ -94,7 +94,7 @@ export function LearnView({
           });
           setListening(false);
           hapticCapture(hapticsEnabled);
-          setStatusMessage('Odebrano i zdekodowano ramkę IR z odbiornika ESP8266.');
+          setStatusMessage(t('learn.captured'));
         }
       } finally {
         inFlight = false;
@@ -111,9 +111,7 @@ export function LearnView({
     setSavedNotice(null);
     if (targetConnection.mode === 'preview') {
       setListening(false);
-      setStatusMessage(
-        'Połącz się z modułem ESP8266 w trybie sprzętowym, aby odebrać sygnał IR z oryginalnego pilota, lub wklej kod Pronto HEX poniżej.'
-      );
+      setStatusMessage(t('learn.previewRequired'));
       return;
     }
 
@@ -121,11 +119,11 @@ export function LearnView({
     if (res.ok) {
       setListening(true);
       setStatusMessage(
-        `Oczekiwanie na sygnał IR z odbiornika ESP8266 (${targetConnection.endpointUrl.replace(/^https?:\/\//, '')})...`
+        t('learn.waiting', { host: targetConnection.endpointUrl.replace(/^https?:\/\//, '') })
       );
     } else {
       setListening(false);
-      setStatusMessage(res.error ?? 'Nie udało się uruchomić trybu uczenia na ESP8266.');
+      setStatusMessage(res.error ?? t('conn.errorGeneric'));
     }
   };
 
@@ -150,7 +148,10 @@ export function LearnView({
       setNewButtonLabel('Pronto IR');
     }
     setStatusMessage(
-      `Zdekodowano kod Pronto HEX (${parsed.signal.raw?.length ?? 0} impulsów, ${parsed.signal.frequencyKhz ?? 38} kHz).`
+      t('learn.prontoDecoded', {
+        pulses: parsed.signal.raw?.length ?? 0,
+        freq: parsed.signal.frequencyKhz ?? 38,
+      })
     );
   };
 
@@ -172,7 +173,11 @@ export function LearnView({
     );
 
     setSavedNotice(
-      `Zapisano sygnał ${captured.protocol} (${captured.code}) w urządzeniu "${targetDevice.name}".`
+      t('learn.savedMsg', {
+        protocol: captured.protocol,
+        code: captured.code,
+        device: targetDevice.name,
+      })
     );
     setNewButtonLabel('');
   };
@@ -184,10 +189,10 @@ export function LearnView({
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-zinc-100 dark:border-zinc-800">
             <div>
               <h1 className="font-display text-xl font-semibold text-zinc-900 dark:text-zinc-100">
-                Uczenie kodów IR z oryginalnego pilota
+                {t('learn.title')}
               </h1>
               <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-1">
-                Odbiornik podczerwieni TSOP4838 / VS1838B rejestruje impulsy 38 kHz przez ESP8266.
+                {t('learn.subtitle')}
               </p>
             </div>
             <button
@@ -200,12 +205,12 @@ export function LearnView({
               }`}
             >
               <Radio className="w-4 h-4" />
-              <span>{listening ? 'Zatrzymaj nasłuch' : 'Rozpocznij nasłuch'}</span>
+              <span>{listening ? t('learn.stopListen') : t('learn.startListen')}</span>
             </button>
           </div>
 
           <div className="mt-5 p-4 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-sm text-zinc-700 dark:text-zinc-300">
-            {statusMessage}
+            {statusMessage || t('learn.initialStatus')}
           </div>
 
           {/* Import Pronto HEX */}
@@ -214,7 +219,7 @@ export function LearnView({
               htmlFor="pronto-hex-input"
               className="block text-xs font-medium text-zinc-600 dark:text-zinc-300"
             >
-              Wklej kod Pronto HEX (format 0000 ... z baz internetowych)
+              {t('learn.prontoLabel')}
             </label>
             <textarea
               id="pronto-hex-input"
@@ -234,7 +239,7 @@ export function LearnView({
                 onClick={handleDecodePronto}
                 className="min-h-[40px] px-4 py-2 text-xs font-semibold text-white bg-zinc-900 dark:bg-orange-600 hover:bg-zinc-800 dark:hover:bg-orange-500 disabled:opacity-45 rounded-xl cursor-pointer"
               >
-                Dekoduj Pronto HEX
+                {t('learn.decodePronto')}
               </button>
               {prontoError && (
                 <span className="text-xs text-red-600 dark:text-red-400">{prontoError}</span>
@@ -247,7 +252,7 @@ export function LearnView({
         <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 sm:p-6 min-w-0 overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
             <h2 className="font-display text-base font-semibold text-zinc-900 dark:text-zinc-100">
-              Analizator przechwyconej ramki
+              {t('learn.analyzerTitle')}
             </h2>
             {rawStats && (
               <span
@@ -267,26 +272,26 @@ export function LearnView({
             <div className="space-y-5 min-w-0">
               <div className="space-y-4 pb-4 border-b border-zinc-100 dark:border-zinc-800">
                 <div className="min-w-0">
-                  <div className="text-xs text-zinc-500 dark:text-zinc-400">Kod HEX</div>
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400">{t('learn.hexCode')}</div>
                   <div className="font-mono text-base sm:text-lg font-semibold text-orange-600 mt-0.5 break-all">
                     {captured.code}
                   </div>
                 </div>
                 <div className="grid grid-cols-3 gap-3 min-w-0">
                   <div className="min-w-0">
-                    <div className="text-xs text-zinc-500 dark:text-zinc-400">Protokół</div>
+                    <div className="text-xs text-zinc-500 dark:text-zinc-400">{t('learn.protocol')}</div>
                     <div className="font-mono text-sm sm:text-base font-semibold text-zinc-900 dark:text-zinc-100 mt-0.5 break-words">
                       {captured.protocol}
                     </div>
                   </div>
                   <div className="min-w-0">
-                    <div className="text-xs text-zinc-500 dark:text-zinc-400">Długość</div>
+                    <div className="text-xs text-zinc-500 dark:text-zinc-400">{t('learn.length')}</div>
                     <div className="font-mono text-sm sm:text-base font-semibold text-zinc-900 dark:text-zinc-100 mt-0.5 tabular-nums">
-                      {captured.bits} bitów
+                      {t('learn.bitsUnit', { bits: captured.bits })}
                     </div>
                   </div>
                   <div className="min-w-0">
-                    <div className="text-xs text-zinc-500 dark:text-zinc-400">Czas odczytu</div>
+                    <div className="text-xs text-zinc-500 dark:text-zinc-400">{t('learn.captureTime')}</div>
                     <div className="font-mono text-xs sm:text-sm font-medium text-zinc-700 dark:text-zinc-300 mt-1 tabular-nums">
                       {captured.timestamp}
                     </div>
@@ -296,15 +301,17 @@ export function LearnView({
 
               <div>
                 <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400 mb-2">
-                  <span>Przebieg impulsów RAW (mikrosekundy)</span>
-                  <span className="font-mono tabular-nums">{captured.raw.length} próbek</span>
+                  <span>{t('learn.waveformTitle')}</span>
+                  <span className="font-mono tabular-nums">
+                    {t('learn.samplesCount', { count: captured.raw.length })}
+                  </span>
                 </div>
                 <div className="bg-zinc-950 rounded-xl p-4 overflow-x-auto">
                   <svg
                     viewBox={`0 0 ${Math.max(captured.raw.length * 10, 300)} 76`}
                     className="w-full h-20 min-w-[320px]"
                     role="img"
-                    aria-label="Wykres impulsów podczerwieni RAW"
+                    aria-label={t('learn.waveformAria')}
                   >
                     {captured.raw.map((val, idx) => {
                       const isMark = idx % 2 === 0;
@@ -328,19 +335,19 @@ export function LearnView({
                 {rawStats && (
                   <div className="grid grid-cols-3 gap-2.5 mt-3">
                     <div className="p-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800">
-                      <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Czas trwania</div>
+                      <div className="text-[11px] text-zinc-500 dark:text-zinc-400">{t('learn.duration')}</div>
                       <div className="font-mono text-xs sm:text-sm font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums mt-0.5">
                         {rawStats.totalMs} ms
                       </div>
                     </div>
                     <div className="p-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800">
-                      <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Impulsy (mark)</div>
+                      <div className="text-[11px] text-zinc-500 dark:text-zinc-400">{t('learn.marks')}</div>
                       <div className="font-mono text-xs sm:text-sm font-semibold text-orange-600 tabular-nums mt-0.5">
                         {rawStats.minMark}–{rawStats.maxMark} µs
                       </div>
                     </div>
                     <div className="p-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800">
-                      <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Przerwy (space)</div>
+                      <div className="text-[11px] text-zinc-500 dark:text-zinc-400">{t('learn.spaces')}</div>
                       <div className="font-mono text-xs sm:text-sm font-semibold text-zinc-700 dark:text-zinc-300 tabular-nums mt-0.5">
                         {rawStats.minSpace}–{rawStats.maxSpace} µs
                       </div>
@@ -350,7 +357,7 @@ export function LearnView({
               </div>
 
               <div>
-                <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">Surowe czasy (µs)</div>
+                <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">{t('learn.rawValues')}</div>
                 <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 font-mono text-xs text-zinc-700 dark:text-zinc-300 break-all max-h-24 overflow-y-auto">
                   [{captured.raw.join(', ')}]
                 </div>
@@ -358,7 +365,7 @@ export function LearnView({
             </div>
           ) : (
             <div className="py-10 text-center text-sm text-zinc-500 dark:text-zinc-400">
-              Brak przechwyconej ramki. Uruchom nasłuch z ESP8266 lub wklej kod Pronto HEX powyżej.
+              {t('learn.noFrame')}
             </div>
           )}
         </div>
@@ -371,12 +378,12 @@ export function LearnView({
           className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-6 space-y-4"
         >
           <h2 className="font-display text-base font-semibold text-zinc-900 dark:text-zinc-100">
-            Przypisz przechwycony kod do pilota
+            {t('learn.assignTitle')}
           </h2>
 
           <div>
             <label htmlFor="assign-device" className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1">
-              Urządzenie docelowe
+              {t('learn.targetDevice')}
             </label>
             <select
               id="assign-device"
@@ -402,7 +409,7 @@ export function LearnView({
 
           <div>
             <label htmlFor="assign-button" className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1">
-              Przycisk na pilocie
+              {t('learn.targetButton')}
             </label>
             <select
               id="assign-button"
@@ -410,7 +417,7 @@ export function LearnView({
               onChange={(e) => setTargetButtonId(e.target.value)}
               className="w-full min-h-[44px] px-3 py-2 text-sm border border-zinc-300 dark:border-zinc-700 rounded-xl bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-orange-600"
             >
-              <option value="new">+ Utwórz nowy własny przycisk</option>
+              <option value="new">{t('learn.createNewBtn')}</option>
               {targetDevice?.buttons
                 .filter(
                   (b: RemoteButton) =>
@@ -423,17 +430,17 @@ export function LearnView({
                   if (b.role === 'dual') {
                     return [
                       <option key={`${b.id}::primary`} value={`${b.id}::primary`}>
-                        Nadpisz: {b.label} ({b.primaryLabel || '+'}) [{b.signal.code}]
+                        {t('learn.overwrite')}: {b.label} ({b.primaryLabel || '+'}) [{b.signal.code}]
                       </option>,
                       <option key={`${b.id}::secondary`} value={`${b.id}::secondary`}>
-                        Nadpisz: {b.label} ({b.secondaryLabel || '-'}) [
+                        {t('learn.overwrite')}: {b.label} ({b.secondaryLabel || '-'}) [
                         {b.secondarySignal?.code ?? '0x0'}]
                       </option>,
                     ];
                   }
                   return [
                     <option key={b.id} value={b.id}>
-                      Nadpisz: {b.label} ({b.signal.code})
+                      {t('learn.overwrite')}: {b.label} ({b.signal.code})
                     </option>,
                   ];
                 })}
@@ -443,13 +450,13 @@ export function LearnView({
           {targetButtonId === 'new' && (
             <div>
               <label htmlFor="new-learned-label" className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1">
-                Nazwa nowego przycisku
+                {t('learn.newBtnLabel')}
               </label>
               <input
                 id="new-learned-label"
                 type="text"
                 required
-                placeholder="np. HDMI 2 lub Smart TV"
+                placeholder={t('learn.newBtnPlaceholder')}
                 value={newButtonLabel}
                 onChange={(e) => setNewButtonLabel(e.target.value)}
                 className="w-full min-h-[44px] px-3 py-2 text-sm border border-zinc-300 dark:border-zinc-700 rounded-xl bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-orange-600"
@@ -463,7 +470,7 @@ export function LearnView({
             className="w-full min-h-[46px] px-4 py-2.5 text-sm font-semibold text-white bg-orange-600 hover:bg-orange-700 disabled:bg-zinc-300 dark:disabled:bg-zinc-800 disabled:text-zinc-500 rounded-xl flex items-center justify-center gap-2 transition-colors cursor-pointer"
           >
             <Plus className="w-4 h-4" />
-            <span>Zapisz kod na pilocie</span>
+            <span>{t('learn.saveBtn')}</span>
           </button>
 
           {savedNotice && (

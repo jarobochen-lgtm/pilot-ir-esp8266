@@ -55,6 +55,7 @@ import {
   RemoteButton,
 } from '../types/ir';
 import { parseProntoHex } from '../utils/irFormats';
+import { TranslationKey, useI18n } from '../i18n';
 
 const PROTOCOLS: IRProtocol[] = ['NEC', 'SAMSUNG', 'SONY', 'RC5', 'RC6', 'LG', 'PANASONIC', 'PIONEER', 'JVC', 'SHARP', 'DENON', 'RAW'];
 
@@ -96,14 +97,14 @@ const WIDTH_OPTIONS: { id: ButtonWidth; label: string; spanClass: string }[] = [
 
 const HEIGHT_OPTIONS: {
   id: ButtonHeight;
-  label: string;
+  labelKey?: TranslationKey;
   heightClass: string;
   dualOnly?: boolean;
 }[] = [
-  { id: 'compact', label: 'Mały', heightClass: 'min-h-[44px]' },
-  { id: 'normal', label: 'Średni', heightClass: 'min-h-[56px]' },
-  { id: 'tall', label: 'Duży', heightClass: 'min-h-[70px]' },
-  { id: 'double', label: '2×', heightClass: 'min-h-[124px] row-span-2 h-full', dualOnly: true },
+  { id: 'compact', labelKey: 'grid.heightCompact', heightClass: 'min-h-[44px]' },
+  { id: 'normal', labelKey: 'grid.heightNormal', heightClass: 'min-h-[56px]' },
+  { id: 'tall', labelKey: 'grid.heightTall', heightClass: 'min-h-[70px]' },
+  { id: 'double', heightClass: 'min-h-[124px] row-span-2 h-full', dualOnly: true },
 ];
 
 function getButtonSpanClass(width?: ButtonWidth): string {
@@ -188,38 +189,38 @@ function renderRoleIcon(role: ButtonRole) {
   }
 }
 
-const COLOR_SWATCHES: { id: ButtonColor; label: string; dot: string; btnClass: string }[] = [
-  { id: 'default', label: 'Ciemny', dot: 'bg-zinc-700', btnClass: 'bg-zinc-800 hover:bg-zinc-700 text-zinc-100' },
-  { id: 'orange', label: 'Pomarańczowy', dot: 'bg-orange-600', btnClass: 'bg-orange-600 hover:bg-orange-500 text-white' },
-  { id: 'red', label: 'Czerwony', dot: 'bg-red-600', btnClass: 'bg-red-600 hover:bg-red-500 text-white' },
-  { id: 'emerald', label: 'Zielony', dot: 'bg-emerald-600', btnClass: 'bg-emerald-600 hover:bg-emerald-500 text-white' },
-  { id: 'blue', label: 'Niebieski', dot: 'bg-blue-600', btnClass: 'bg-blue-600 hover:bg-blue-500 text-white' },
-  { id: 'violet', label: 'Fioletowy', dot: 'bg-violet-600', btnClass: 'bg-violet-600 hover:bg-violet-500 text-white' },
-  { id: 'amber', label: 'Bursztynowy', dot: 'bg-amber-600', btnClass: 'bg-amber-600 hover:bg-amber-500 text-white' },
+const COLOR_SWATCHES: { id: ButtonColor; labelKey: TranslationKey; dot: string; btnClass: string }[] = [
+  { id: 'default', labelKey: 'grid.color.default', dot: 'bg-zinc-700', btnClass: 'bg-zinc-800 hover:bg-zinc-700 text-zinc-100' },
+  { id: 'orange', labelKey: 'grid.color.orange', dot: 'bg-orange-600', btnClass: 'bg-orange-600 hover:bg-orange-500 text-white' },
+  { id: 'red', labelKey: 'grid.color.red', dot: 'bg-red-600', btnClass: 'bg-red-600 hover:bg-red-500 text-white' },
+  { id: 'emerald', labelKey: 'grid.color.emerald', dot: 'bg-emerald-600', btnClass: 'bg-emerald-600 hover:bg-emerald-500 text-white' },
+  { id: 'blue', labelKey: 'grid.color.blue', dot: 'bg-blue-600', btnClass: 'bg-blue-600 hover:bg-blue-500 text-white' },
+  { id: 'violet', labelKey: 'grid.color.violet', dot: 'bg-violet-600', btnClass: 'bg-violet-600 hover:bg-violet-500 text-white' },
+  { id: 'amber', labelKey: 'grid.color.amber', dot: 'bg-amber-600', btnClass: 'bg-amber-600 hover:bg-amber-500 text-white' },
 ];
 
-const CUSTOM_ICON_LIST: { id: ButtonCustomIcon; label: string }[] = [
-  { id: 'none', label: 'Auto' },
-  { id: 'power', label: 'Zasilanie' },
-  { id: 'tv', label: 'TV' },
-  { id: 'radio', label: 'Radio' },
-  { id: 'speaker', label: 'Głośnik' },
-  { id: 'volume', label: 'Dźwięk' },
-  { id: 'music', label: 'Muzyka' },
-  { id: 'disc', label: 'CD' },
-  { id: 'lightbulb', label: 'Światło' },
-  { id: 'moon', label: 'Noc' },
-  { id: 'flame', label: 'Ogień' },
-  { id: 'star', label: 'Ulubione' },
-  { id: 'home', label: 'Dom' },
-  { id: 'play', label: 'Play' },
-  { id: 'pause', label: 'Pauza' },
-  { id: 'stop', label: 'Stop' },
-  { id: 'skip-back', label: 'Wstecz' },
-  { id: 'skip-forward', label: 'Dalej' },
-  { id: 'settings', label: 'Ustaw.' },
-  { id: 'wifi', label: 'Wi-Fi' },
-  { id: 'zap', label: 'Akcja' },
+const CUSTOM_ICON_LIST: { id: ButtonCustomIcon; labelKey: TranslationKey }[] = [
+  { id: 'none', labelKey: 'grid.icon.none' },
+  { id: 'power', labelKey: 'grid.icon.power' },
+  { id: 'tv', labelKey: 'grid.icon.tv' },
+  { id: 'radio', labelKey: 'grid.icon.radio' },
+  { id: 'speaker', labelKey: 'grid.icon.speaker' },
+  { id: 'volume', labelKey: 'grid.icon.volume' },
+  { id: 'music', labelKey: 'grid.icon.music' },
+  { id: 'disc', labelKey: 'grid.icon.disc' },
+  { id: 'lightbulb', labelKey: 'grid.icon.lightbulb' },
+  { id: 'moon', labelKey: 'grid.icon.moon' },
+  { id: 'flame', labelKey: 'grid.icon.flame' },
+  { id: 'star', labelKey: 'grid.icon.star' },
+  { id: 'home', labelKey: 'grid.icon.home' },
+  { id: 'play', labelKey: 'grid.icon.play' },
+  { id: 'pause', labelKey: 'grid.icon.pause' },
+  { id: 'stop', labelKey: 'grid.icon.stop' },
+  { id: 'skip-back', labelKey: 'grid.icon.skip-back' },
+  { id: 'skip-forward', labelKey: 'grid.icon.skip-forward' },
+  { id: 'settings', labelKey: 'grid.icon.settings' },
+  { id: 'wifi', labelKey: 'grid.icon.wifi' },
+  { id: 'zap', labelKey: 'grid.icon.zap' },
 ];
 
 function renderCustomIcon(name?: ButtonCustomIcon) {
@@ -290,6 +291,7 @@ export function RemoteButtonGrid({
   isFavorite,
   onToggleFavorite,
 }: RemoteButtonGridProps) {
+  const { t } = useI18n();
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [overIndex, setOverIndex] = useState<number | null>(null);
   const [swapSourceId, setSwapSourceId] = useState<string | null>(null);
@@ -363,7 +365,7 @@ export function RemoteButtonGrid({
   const handleQuickAdd = () => {
     const created: RemoteButton = {
       id: `btn-${Date.now()}`,
-      label: `Przycisk ${buttons.length + 1}`,
+      label: t('grid.newBtnName', { n: buttons.length + 1 }),
       role: 'custom',
       width: 'third',
       height: 'normal',
@@ -377,7 +379,7 @@ export function RemoteButtonGrid({
   const handleQuickAddDual = () => {
     const created: RemoteButton = {
       id: `dual-${Date.now()}`,
-      label: 'Kanał',
+      label: t('grid.dualDefaultLabel'),
       role: 'dual',
       width: 'half',
       height: 'tall',
@@ -394,7 +396,7 @@ export function RemoteButtonGrid({
   const handleQuickAddSpacer = () => {
     const created: RemoteButton = {
       id: `spc-${Date.now()}`,
-      label: 'Puste pole',
+      label: t('grid.spacerLabel'),
       role: 'spacer',
       width: 'third',
       height: 'normal',
@@ -408,7 +410,7 @@ export function RemoteButtonGrid({
     const firstMacro = macros[0];
     const created: RemoteButton = {
       id: `macbtn-${Date.now()}`,
-      label: firstMacro ? firstMacro.name : 'Makro',
+      label: firstMacro ? firstMacro.name : t('grid.macroDefaultLabel'),
       role: 'macro',
       width: 'half',
       height: 'normal',
@@ -432,7 +434,7 @@ export function RemoteButtonGrid({
       );
     const created: RemoteButton = {
       id: `tmrbtn-${Date.now()}`,
-      label: 'Sen 30 min',
+      label: t('grid.timerLabel', { minutes: 30 }),
       role: 'timer',
       width: 'half',
       height: 'normal',
@@ -448,7 +450,7 @@ export function RemoteButtonGrid({
   const handleQuickAddTimerCancel = () => {
     const created: RemoteButton = {
       id: `tmrcancel-${Date.now()}`,
-      label: 'Anuluj sen',
+      label: t('grid.timerCancelLabel'),
       role: 'timer_cancel',
       width: 'half',
       height: 'normal',
@@ -859,12 +861,12 @@ export function RemoteButtonGrid({
               <div className="flex items-center justify-between gap-2">
                 {selectedButton.role === 'spacer' ? (
                   <div className="flex-1 min-w-0 min-h-[38px] px-2.5 py-1 text-xs font-medium bg-zinc-900 border border-dashed border-zinc-700 rounded-lg text-zinc-400 flex items-center truncate">
-                    Puste pole (odstęp)
+                    {t('grid.spacerLong')}
                   </div>
                 ) : (
                   <input
                     type="text"
-                    aria-label="Nazwa zaznaczonego przycisku"
+                    aria-label={t('grid.selectedNameAria')}
                     value={selectedButton.label}
                     onChange={(e) =>
                       onUpdateButton({ ...selectedButton, label: e.target.value })
@@ -880,8 +882,8 @@ export function RemoteButtonGrid({
                         prev === selectedButton.id ? null : selectedButton.id
                       )
                     }
-                    title="Zamień miejscem z innym przyciskiem"
-                    aria-label="Zamień miejscem"
+                    title={t('grid.swapTitle')}
+                    aria-label={t('grid.swapAria')}
                     className={`min-h-[38px] px-2.5 flex items-center justify-center gap-1 rounded-lg text-[11px] font-medium cursor-pointer transition-colors ${
                       swapSourceId === selectedButton.id
                         ? 'bg-orange-600 text-white'
@@ -889,13 +891,13 @@ export function RemoteButtonGrid({
                     }`}
                   >
                     <ArrowLeftRight className="w-3.5 h-3.5" />
-                    <span>{swapSourceId === selectedButton.id ? 'Wybierz cel' : 'Zamień'}</span>
+                    <span>{swapSourceId === selectedButton.id ? t('grid.swapPickTarget') : t('grid.swap')}</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => handleMove(-1)}
                     disabled={selectedIndex <= 0}
-                    aria-label="Przesuń przycisk wcześniej"
+                    aria-label={t('grid.movePrevAria')}
                     className="min-w-[36px] min-h-[38px] flex items-center justify-center rounded-lg bg-zinc-800 hover:bg-zinc-700 disabled:opacity-35 cursor-pointer"
                   >
                     <ArrowLeft className="w-4 h-4" />
@@ -904,7 +906,7 @@ export function RemoteButtonGrid({
                     type="button"
                     onClick={() => handleMove(1)}
                     disabled={selectedIndex >= buttons.length - 1}
-                    aria-label="Przesuń przycisk później"
+                    aria-label={t('grid.moveNextAria')}
                     className="min-w-[36px] min-h-[38px] flex items-center justify-center rounded-lg bg-zinc-800 hover:bg-zinc-700 disabled:opacity-35 cursor-pointer"
                   >
                     <ArrowRight className="w-4 h-4" />
@@ -915,7 +917,7 @@ export function RemoteButtonGrid({
               {selectedButton.role === 'dual' && (
                 <div className="grid grid-cols-3 gap-2">
                   <div>
-                    <span className="block text-[11px] text-zinc-400 mb-1">Przycisk 1</span>
+                    <span className="block text-[11px] text-zinc-400 mb-1">{t('grid.buttonN', { n: 1 })}</span>
                     <input
                       type="text"
                       value={selectedButton.primaryLabel ?? '+'}
@@ -926,7 +928,7 @@ export function RemoteButtonGrid({
                     />
                   </div>
                   <div>
-                    <span className="block text-[11px] text-zinc-400 mb-1">Przycisk 2</span>
+                    <span className="block text-[11px] text-zinc-400 mb-1">{t('grid.buttonN', { n: 2 })}</span>
                     <input
                       type="text"
                       value={selectedButton.secondaryLabel ?? '-'}
@@ -937,12 +939,12 @@ export function RemoteButtonGrid({
                     />
                   </div>
                   <div>
-                    <span className="block text-[11px] text-zinc-400 mb-1">Układ</span>
+                    <span className="block text-[11px] text-zinc-400 mb-1">{t('grid.layout')}</span>
                     <div className="grid grid-cols-2 gap-1 bg-zinc-900 p-1 rounded-lg">
                       {(
                         [
-                          ['vertical', 'Pion'],
-                          ['horizontal', 'Poz'],
+                          ['vertical', t('grid.orientVert')],
+                          ['horizontal', t('grid.orientHoriz')],
                         ] as const
                       ).map(([ori, lbl]) => (
                         <button
@@ -967,7 +969,7 @@ export function RemoteButtonGrid({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
-                  <span className="block text-[11px] text-zinc-400 mb-1">Szerokość</span>
+                  <span className="block text-[11px] text-zinc-400 mb-1">{t('grid.width')}</span>
                   <div className="grid grid-cols-5 gap-1 bg-zinc-900 p-1 rounded-lg">
                     {WIDTH_OPTIONS.map((opt) => {
                       const active = (selectedButton.width ?? 'third') === opt.id;
@@ -992,7 +994,7 @@ export function RemoteButtonGrid({
                 </div>
 
                 <div>
-                  <span className="block text-[11px] text-zinc-400 mb-1">Wysokość</span>
+                  <span className="block text-[11px] text-zinc-400 mb-1">{t('grid.height')}</span>
                   <div
                     className={`grid ${
                       selectedButton.role === 'dual' ? 'grid-cols-4' : 'grid-cols-3'
@@ -1015,7 +1017,7 @@ export function RemoteButtonGrid({
                               : 'text-zinc-400 hover:text-white'
                           }`}
                         >
-                          {opt.label}
+                          {opt.labelKey ? t(opt.labelKey) : '2×'}
                         </button>
                       );
                     })}
@@ -1026,7 +1028,7 @@ export function RemoteButtonGrid({
               {selectedButton.role !== 'spacer' && selectedButton.role !== 'dual' && (
                 <div className="space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[11px] text-zinc-400">Kolor</span>
+                    <span className="text-[11px] text-zinc-400">{t('grid.color')}</span>
                     <div className="flex items-center gap-1.5">
                       {COLOR_SWATCHES.map((swatch) => {
                         const effectiveColor: ButtonColor =
@@ -1035,12 +1037,13 @@ export function RemoteButtonGrid({
                             ? 'orange'
                             : 'default');
                         const isChosen = effectiveColor === swatch.id;
+                        const swatchLabel = t(swatch.labelKey);
                         return (
                           <button
                             key={swatch.id}
                             type="button"
-                            title={swatch.label}
-                            aria-label={`Kolor: ${swatch.label}`}
+                            title={swatchLabel}
+                            aria-label={t('grid.colorAria', { name: swatchLabel })}
                             onClick={() =>
                               onUpdateButton({
                                 ...selectedButton,
@@ -1063,14 +1066,14 @@ export function RemoteButtonGrid({
 
               {selectedButton.role === 'macro' && (
                 <div className="p-2.5 rounded-xl bg-zinc-900 border border-zinc-800 space-y-1.5">
-                  <span className="block text-[11px] text-zinc-400">Makro do uruchomienia</span>
+                  <span className="block text-[11px] text-zinc-400">{t('grid.macroToRun')}</span>
                   {macros.length === 0 ? (
                     <p className="text-[11px] text-zinc-500">
-                      Utwórz najpierw makro w panelu <strong className="text-zinc-300">Makra</strong> pod pilotem.
+                      {t('grid.macroEmptyBefore')} <strong className="text-zinc-300">{t('extras.macros')}</strong> {t('grid.macroEmptyAfter')}
                     </p>
                   ) : (
                     <select
-                      aria-label="Wybierz makro"
+                      aria-label={t('grid.selectMacroAria')}
                       value={selectedButton.macroId ?? ''}
                       onChange={(e) => {
                         const found = macros.find((m) => m.id === e.target.value);
@@ -1078,14 +1081,17 @@ export function RemoteButtonGrid({
                           ...selectedButton,
                           macroId: e.target.value || undefined,
                           label:
-                            found && selectedButton.label === 'Makro'
+                            found &&
+                            (selectedButton.label === 'Makro' ||
+                              selectedButton.label === 'Macro' ||
+                              selectedButton.label === t('grid.macroDefaultLabel'))
                               ? found.name
                               : selectedButton.label,
                         });
                       }}
                       className="w-full min-h-[36px] px-2.5 text-xs bg-zinc-950 border border-zinc-700 rounded-lg text-white focus:outline-none focus:border-orange-500"
                     >
-                      <option value="">— wybierz makro —</option>
+                      <option value="">{t('grid.selectMacroPlaceholder')}</option>
                       {macros.map((m) => (
                         <option key={m.id} value={m.id}>
                           {m.name} ({m.steps.length})
@@ -1099,7 +1105,7 @@ export function RemoteButtonGrid({
               {selectedButton.role === 'timer' && (
                 <div className="p-2.5 rounded-xl bg-zinc-900 border border-zinc-800 space-y-2">
                   <div className="flex items-center gap-2">
-                    <span className="text-[11px] text-zinc-400 whitespace-nowrap">Czas (min):</span>
+                    <span className="text-[11px] text-zinc-400 whitespace-nowrap">{t('grid.timerTimeMin')}</span>
                     <input
                       type="number"
                       min={1}
@@ -1122,7 +1128,7 @@ export function RemoteButtonGrid({
                             onUpdateButton({
                               ...selectedButton,
                               timerMinutes: m,
-                              label: `Sen ${m} min`,
+                              label: t('grid.timerLabel', { minutes: m }),
                             })
                           }
                           className={`px-2 min-h-[30px] text-[10px] font-semibold rounded-md cursor-pointer ${
@@ -1138,10 +1144,10 @@ export function RemoteButtonGrid({
                   </div>
                   <div>
                     <span className="block text-[11px] text-zinc-400 mb-1">
-                      Przycisk wysłany po odliczaniu
+                      {t('grid.timerTargetLabel')}
                     </span>
                     <select
-                      aria-label="Cel timera"
+                      aria-label={t('grid.timerTargetAria')}
                       value={
                         selectedButton.timerTargetPart === 'secondary' &&
                         selectedButton.timerTargetButtonId
@@ -1166,7 +1172,7 @@ export function RemoteButtonGrid({
                       }}
                       className="w-full min-h-[36px] px-2.5 text-xs bg-zinc-950 border border-zinc-700 rounded-lg text-white focus:outline-none focus:border-orange-500"
                     >
-                      <option value="">Domyślny (Zasilanie)</option>
+                      <option value="">{t('grid.timerTargetDefault')}</option>
                       {buttons
                         .filter(
                           (b) =>
@@ -1198,7 +1204,7 @@ export function RemoteButtonGrid({
 
               {selectedButton.role === 'timer_cancel' && (
                 <div className="p-2.5 rounded-xl bg-zinc-900 border border-zinc-800 text-[11px] text-zinc-400">
-                  Ten przycisk natychmiast wyłącza aktywne odliczanie timera snu w ESP8266.
+                  {t('grid.timerCancelHint')}
                 </div>
               )}
 
@@ -1213,13 +1219,13 @@ export function RemoteButtonGrid({
                         : 'border-zinc-700 text-zinc-300 bg-zinc-900'
                     }`}
                   >
-                    Ikona
+                    {t('grid.icon')}
                   </button>
                 ) : (
                   <span className="text-[11px] text-zinc-500">
                     {selectedButton.role === 'dual'
-                      ? 'Przycisk podwójny (+ / -)'
-                      : 'Niewidoczne poza edycją'}
+                      ? t('grid.dualHint')
+                      : t('grid.spacerHiddenHint')}
                   </span>
                 )}
 
@@ -1230,7 +1236,7 @@ export function RemoteButtonGrid({
                         <button
                           type="button"
                           onClick={() => onToggleFavorite(selectedButton.id, 'primary')}
-                          title="Przypnij do paska Ulubione"
+                          title={t('grid.pinToFavs')}
                           className={`min-h-[38px] px-2 text-[11px] font-medium rounded-lg border flex items-center gap-1 cursor-pointer ${
                             isFavorite?.(selectedButton.id, 'primary')
                               ? 'border-amber-500 text-amber-300 bg-amber-950/50'
@@ -1243,7 +1249,7 @@ export function RemoteButtonGrid({
                         <button
                           type="button"
                           onClick={() => onToggleFavorite(selectedButton.id, 'secondary')}
-                          title="Przypnij do paska Ulubione"
+                          title={t('grid.pinToFavs')}
                           className={`min-h-[38px] px-2 text-[11px] font-medium rounded-lg border flex items-center gap-1 cursor-pointer ${
                             isFavorite?.(selectedButton.id, 'secondary')
                               ? 'border-amber-500 text-amber-300 bg-amber-950/50'
@@ -1258,7 +1264,7 @@ export function RemoteButtonGrid({
                       <button
                         type="button"
                         onClick={() => onToggleFavorite(selectedButton.id, 'primary')}
-                        title="Przypnij do paska Ulubione"
+                        title={t('grid.pinToFavs')}
                         className={`min-h-[38px] px-2.5 text-[11px] font-medium rounded-lg border flex items-center gap-1 cursor-pointer ${
                           isFavorite?.(selectedButton.id, 'primary')
                             ? 'border-amber-500 text-amber-300 bg-amber-950/50'
@@ -1266,7 +1272,7 @@ export function RemoteButtonGrid({
                         }`}
                       >
                         <Star className={`w-3.5 h-3.5 ${isFavorite?.(selectedButton.id, 'primary') ? 'fill-amber-400' : ''}`} />
-                        <span>{isFavorite?.(selectedButton.id, 'primary') ? 'Ulubione' : 'Przypnij'}</span>
+                        <span>{isFavorite?.(selectedButton.id, 'primary') ? t('grid.favActive') : t('grid.pin')}</span>
                       </button>
                     ))}
                   {selectedButton.role !== 'spacer' &&
@@ -1282,7 +1288,7 @@ export function RemoteButtonGrid({
                             : 'text-zinc-200 bg-zinc-800 hover:bg-zinc-700 border-zinc-700'
                         }`}
                       >
-                        Kod IR
+                        {t('grid.irCode')}
                       </button>
                     )}
                   <button
@@ -1290,42 +1296,42 @@ export function RemoteButtonGrid({
                     onClick={handleQuickAddSpacer}
                     className="min-h-[38px] px-2.5 text-[11px] font-medium text-zinc-200 bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 rounded-lg cursor-pointer"
                   >
-                    + Puste
+                    {t('grid.addSpacer')}
                   </button>
                   <button
                     type="button"
                     onClick={handleQuickAddDual}
                     className="min-h-[38px] px-2.5 text-[11px] font-medium text-zinc-200 bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 rounded-lg cursor-pointer"
                   >
-                    + Podwójny
+                    {t('grid.addDual')}
                   </button>
                   <button
                     type="button"
                     onClick={handleQuickAddMacro}
                     className="min-h-[38px] px-2.5 text-[11px] font-medium text-violet-200 bg-violet-950/60 hover:bg-violet-900/60 border border-violet-700/70 rounded-lg cursor-pointer"
                   >
-                    + Makro
+                    {t('grid.addMacro')}
                   </button>
                   <button
                     type="button"
                     onClick={handleQuickAddTimer}
                     className="min-h-[38px] px-2.5 text-[11px] font-medium text-blue-200 bg-blue-950/60 hover:bg-blue-900/60 border border-blue-700/70 rounded-lg cursor-pointer"
                   >
-                    + Timer
+                    {t('grid.addTimer')}
                   </button>
                   <button
                     type="button"
                     onClick={handleQuickAddTimerCancel}
                     className="min-h-[38px] px-2.5 text-[11px] font-medium text-red-200 bg-red-950/60 hover:bg-red-900/60 border border-red-700/70 rounded-lg cursor-pointer"
                   >
-                    + Anuluj sen
+                    {t('grid.addTimerCancel')}
                   </button>
                   <button
                     type="button"
                     onClick={handleQuickAdd}
                     className="min-h-[38px] px-3 text-[11px] font-semibold text-zinc-900 bg-zinc-100 hover:bg-white rounded-lg cursor-pointer"
                   >
-                    + Nowy
+                    {t('grid.addNew')}
                   </button>
                   {buttons.length > 1 && (
                     <button
@@ -1335,7 +1341,7 @@ export function RemoteButtonGrid({
                         onDeleteButton(selectedButton.id);
                         if (fallback) onSelectButton(fallback.id);
                       }}
-                      aria-label="Usuń przycisk"
+                      aria-label={t('grid.deleteAria')}
                       className="min-w-[38px] min-h-[38px] flex items-center justify-center rounded-lg text-red-400 bg-zinc-900 hover:bg-red-950/50 cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4" />
@@ -1346,17 +1352,18 @@ export function RemoteButtonGrid({
 
               {showIconPicker && selectedButton.role !== 'spacer' && selectedButton.role !== 'dual' && (
                 <div className="pt-2 border-t border-zinc-800">
-                  <span className="block text-[11px] text-zinc-400 mb-2">Wybierz ikonę przycisku</span>
+                  <span className="block text-[11px] text-zinc-400 mb-2">{t('grid.pickIcon')}</span>
                   <div className="grid grid-cols-7 gap-1.5">
                     {CUSTOM_ICON_LIST.map((item) => {
                       const active = (selectedButton.customIcon ?? 'none') === item.id;
                       const preview = renderCustomIcon(item.id);
+                      const iconLabel = t(item.labelKey);
                       return (
                         <button
                           key={item.id}
                           type="button"
-                          title={item.label}
-                          aria-label={`Ikona: ${item.label}`}
+                          title={iconLabel}
+                          aria-label={t('grid.iconAria', { name: iconLabel })}
                           onClick={() =>
                             onUpdateButton({ ...selectedButton, customIcon: item.id })
                           }
@@ -1366,7 +1373,7 @@ export function RemoteButtonGrid({
                               : 'bg-zinc-900 text-zinc-300 border-zinc-700 hover:bg-zinc-800'
                           }`}
                         >
-                          {preview ?? 'Auto'}
+                          {preview ?? t('grid.icon.none')}
                         </button>
                       );
                     })}
@@ -1382,7 +1389,7 @@ export function RemoteButtonGrid({
                 <div className="pt-2 border-t border-zinc-800 space-y-2.5">
                   <div className="grid grid-cols-3 gap-2">
                     <select
-                      aria-label="Protokół IR"
+                      aria-label={t('grid.protocolAria')}
                       value={selectedButton.signal.protocol}
                       onChange={(e) =>
                         onUpdateButton({
@@ -1403,7 +1410,7 @@ export function RemoteButtonGrid({
                     </select>
                     <input
                       type="text"
-                      aria-label="Kod HEX"
+                      aria-label={t('grid.hexAria')}
                       value={selectedButton.signal.code}
                       onChange={(e) =>
                         onUpdateButton({
@@ -1416,7 +1423,7 @@ export function RemoteButtonGrid({
                     />
                     <input
                       type="number"
-                      aria-label="Bity"
+                      aria-label={t('grid.bitsAria')}
                       min={8}
                       max={128}
                       value={selectedButton.signal.bits}
@@ -1436,7 +1443,7 @@ export function RemoteButtonGrid({
                   {selectedButton.role === 'dual' && (
                     <div className="grid grid-cols-3 gap-2">
                       <select
-                        aria-label="Protokół IR 2"
+                        aria-label={t('grid.protocol2Aria')}
                         value={
                           selectedButton.secondarySignal?.protocol ??
                           selectedButton.signal.protocol
@@ -1463,7 +1470,7 @@ export function RemoteButtonGrid({
                       </select>
                       <input
                         type="text"
-                        aria-label="Kod HEX 2"
+                        aria-label={t('grid.hex2Aria')}
                         value={selectedButton.secondarySignal?.code ?? '0x0'}
                         onChange={(e) =>
                           onUpdateButton({
@@ -1477,12 +1484,12 @@ export function RemoteButtonGrid({
                             },
                           })
                         }
-                        placeholder="Kod 2 (0x...)"
+                        placeholder={t('grid.hex2Placeholder')}
                         className="min-h-[36px] px-2 text-[11px] font-mono bg-zinc-900 border border-zinc-700 rounded-lg text-white focus:outline-none focus:border-orange-500"
                       />
                       <input
                         type="number"
-                        aria-label="Bity 2"
+                        aria-label={t('grid.bits2Aria')}
                         min={8}
                         max={128}
                         value={selectedButton.secondarySignal?.bits ?? 32}
@@ -1504,7 +1511,7 @@ export function RemoteButtonGrid({
                   )}
 
                   <div className="space-y-1.5 pt-1 border-t border-zinc-800/80">
-                    <span className="block text-[10px] text-zinc-400">Wklej Pronto HEX (0000 ...)</span>
+                    <span className="block text-[10px] text-zinc-400">{t('grid.prontoLabel')}</span>
                     <div className="flex items-center gap-1.5">
                       <input
                         type="text"
@@ -1530,7 +1537,7 @@ export function RemoteButtonGrid({
                         }}
                         className="min-h-[34px] px-2.5 text-[11px] font-semibold text-white bg-orange-600 hover:bg-orange-500 rounded-lg cursor-pointer shrink-0"
                       >
-                        Dekoduj
+                        {t('grid.decode')}
                       </button>
                     </div>
                     {prontoError && (
@@ -1547,21 +1554,21 @@ export function RemoteButtonGrid({
                 onClick={handleQuickAdd}
                 className="min-h-[40px] rounded-xl bg-zinc-800 text-xs font-semibold text-white cursor-pointer"
               >
-                + Przycisk
+                {t('grid.addButton')}
               </button>
               <button
                 type="button"
                 onClick={handleQuickAddDual}
                 className="min-h-[40px] rounded-xl bg-zinc-900 border border-zinc-700 text-xs font-medium text-zinc-200 cursor-pointer"
               >
-                + Podwójny
+                {t('grid.addDual')}
               </button>
               <button
                 type="button"
                 onClick={handleQuickAddSpacer}
                 className="min-h-[40px] rounded-xl bg-zinc-900 border border-zinc-700 text-xs font-medium text-zinc-200 cursor-pointer"
               >
-                + Puste
+                {t('grid.addSpacer')}
               </button>
             </div>
           )}

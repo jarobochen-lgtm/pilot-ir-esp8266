@@ -9,6 +9,7 @@ import {
   RemoteDevice,
 } from '../types/ir';
 import { cancelEspTimer, getEspTimer, setEspTimer } from '../utils/espClient';
+import { useI18n } from '../i18n';
 
 interface RemoteExtrasPanelProps {
   devices: RemoteDevice[];
@@ -94,6 +95,7 @@ export function RemoteExtrasPanel({
   onPinTimerCancel,
   timerSync = null,
 }: RemoteExtrasPanelProps) {
+  const { t, tPlural } = useI18n();
   const [openTab, setOpenTab] = useState<'none' | 'macros' | 'timer'>('none');
 
   // Macro builder state
@@ -244,11 +246,11 @@ export function RemoteExtrasPanel({
       setTimerStatus(res.status);
       setTimerMsg(
         connection.mode === 'hardware'
-          ? `Ustawiono w ESP8266 (${minutes} min) — zadziała nawet po zamknięciu aplikacji.`
-          : `Podgląd timera uruchomiony (${minutes} min).`
+          ? t('extras.timerSetHw', { minutes })
+          : t('extras.timerSetPreview', { minutes })
       );
     } else {
-      setTimerMsg(res.error ?? 'Nie udało się ustawić timera w ESP8266.');
+      setTimerMsg(res.error ?? t('extras.timerSetError'));
     }
   };
 
@@ -258,13 +260,13 @@ export function RemoteExtrasPanel({
     setTimerBusy(false);
     if (res.resolvedUrl) onResolvedEndpoint?.(res.resolvedUrl);
     setTimerStatus({ active: false, remainingSec: 0 });
-    setTimerMsg('Anulowano timer.');
+    setTimerMsg(t('extras.timerCancelled'));
   };
 
   const describeStep = (step: MacroStep): string => {
     const dev = devices.find((d) => d.id === step.deviceId);
     const btn = dev?.buttons.find((b) => b.id === step.buttonId);
-    if (!dev || !btn) return 'Usunięty przycisk';
+    if (!dev || !btn) return t('extras.deletedButton');
     const partLbl =
       btn.role === 'dual'
         ? ` (${step.part === 'secondary' ? btn.secondaryLabel || '-' : btn.primaryLabel || '+'})`
@@ -285,7 +287,7 @@ export function RemoteExtrasPanel({
           }`}
         >
           <ListVideo className="w-4 h-4 shrink-0" />
-          <span>Makra ({macros.length})</span>
+          <span>{t('extras.macros')} ({macros.length})</span>
         </button>
 
         <button
@@ -299,7 +301,9 @@ export function RemoteExtrasPanel({
         >
           <Clock className="w-4 h-4 shrink-0" />
           <span>
-            {timerStatus.active ? `Timer ${formatRemaining(timerStatus.remainingSec)}` : 'Timer uśpienia'}
+            {timerStatus.active
+              ? t('extras.timerRemaining', { time: formatRemaining(timerStatus.remainingSec) })
+              : t('extras.sleepTimer')}
           </span>
         </button>
       </div>
@@ -308,7 +312,7 @@ export function RemoteExtrasPanel({
         <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <h3 className="font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-              Makra (sekwencje kliknięć)
+              {t('extras.macros')}
             </h3>
             <button
               type="button"
@@ -325,19 +329,19 @@ export function RemoteExtrasPanel({
               className="min-h-[34px] px-2.5 py-1 text-xs font-semibold text-zinc-800 dark:text-zinc-100 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 rounded-lg flex items-center gap-1 cursor-pointer"
             >
               {showBuilder ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
-              <span>{showBuilder ? 'Zamknij' : 'Nowe makro'}</span>
+              <span>{showBuilder ? t('app.close') : t('extras.newMacro')}</span>
             </button>
           </div>
 
           {showBuilder && (
             <form onSubmit={handleSaveNewMacro} className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-2.5">
               <div className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-300">
-                {editingMacroId ? 'Edycja makra' : 'Nowe makro'}
+                {editingMacroId ? t('app.edit') : t('extras.newMacro')}
               </div>
               <input
                 type="text"
                 required
-                placeholder="Nazwa (np. Wieczór z muzyką)"
+                placeholder={t('extras.macroName')}
                 value={macroName}
                 onChange={(e) => setMacroName(e.target.value)}
                 className="w-full min-h-[40px] px-3 text-xs bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 border border-zinc-300 dark:border-zinc-700 rounded-lg focus:outline-none focus:border-orange-600"
@@ -367,7 +371,9 @@ export function RemoteExtrasPanel({
                 </select>
               </div>
               <div className="flex items-center gap-2">
-                <label className="text-[11px] text-zinc-600 dark:text-zinc-400 whitespace-nowrap">Przerwa (ms):</label>
+                <label className="text-[11px] text-zinc-600 dark:text-zinc-400 whitespace-nowrap">
+                  {t('extras.delayMs')}:
+                </label>
                 <input
                   type="number"
                   min={150}
@@ -382,7 +388,7 @@ export function RemoteExtrasPanel({
                   onClick={handleAddStep}
                   className="flex-1 min-h-[36px] px-3 text-xs font-semibold text-zinc-900 dark:text-zinc-100 bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 rounded-lg cursor-pointer"
                 >
-                  + Dodaj krok
+                  + {t('extras.addStep')}
                 </button>
               </div>
 
@@ -417,7 +423,7 @@ export function RemoteExtrasPanel({
                           type="button"
                           disabled={idx === 0}
                           onClick={() => handleMoveStep(idx, -1)}
-                          aria-label="Przesuń krok wyżej"
+                          aria-label={t('extras.stepUpAria')}
                           className="text-zinc-400 hover:text-zinc-900 dark:hover:text-white disabled:opacity-30 p-0.5 cursor-pointer"
                         >
                           <ArrowUp className="w-3.5 h-3.5" />
@@ -426,7 +432,7 @@ export function RemoteExtrasPanel({
                           type="button"
                           disabled={idx === steps.length - 1}
                           onClick={() => handleMoveStep(idx, 1)}
-                          aria-label="Przesuń krok niżej"
+                          aria-label={t('extras.stepDownAria')}
                           className="text-zinc-400 hover:text-zinc-900 dark:hover:text-white disabled:opacity-30 p-0.5 cursor-pointer"
                         >
                           <ArrowDown className="w-3.5 h-3.5" />
@@ -434,7 +440,7 @@ export function RemoteExtrasPanel({
                         <button
                           type="button"
                           onClick={() => setSteps((prev) => prev.filter((x) => x.id !== st.id))}
-                          aria-label="Usuń krok"
+                          aria-label={t('extras.stepDeleteAria')}
                           className="text-zinc-400 hover:text-red-600 p-0.5 cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -450,15 +456,14 @@ export function RemoteExtrasPanel({
                 disabled={!macroName.trim() || steps.length === 0}
                 className="w-full min-h-[40px] text-xs font-semibold text-white bg-orange-600 hover:bg-orange-700 disabled:opacity-45 rounded-lg cursor-pointer"
               >
-                {editingMacroId ? 'Zapisz zmiany' : 'Zapisz makro'} ({steps.length}{' '}
-                {steps.length === 1 ? 'krok' : 'kroków'})
+                {t('extras.saveMacro')} ({steps.length})
               </button>
             </form>
           )}
 
           {macros.length === 0 ? (
             <p className="text-xs text-zinc-500">
-              Brak zapisanych makr. Dodaj sekwencję, aby jednym kliknięciem wykonać kilka komend IR po kolei.
+              {t('extras.noMacros')}
             </p>
           ) : (
             <div className="space-y-2">
@@ -475,8 +480,8 @@ export function RemoteExtrasPanel({
                       <div className="min-w-0 flex-1">
                         <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 truncate">{macro.name}</div>
                         <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-                          {macro.steps.length} {macro.steps.length === 1 ? 'krok' : 'kroków'}
-                          {bindCount > 0 ? ` · ${bindCount} przyp.` : ''}
+                          {tPlural('plural.step', macro.steps.length)}
+                          {bindCount > 0 ? ` · ${t('extras.pinnedCount', { count: bindCount })}` : ''}
                         </div>
                       </div>
                       {isRunning ? (
@@ -486,7 +491,7 @@ export function RemoteExtrasPanel({
                           className="min-h-[34px] px-2.5 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-lg flex items-center gap-1 cursor-pointer shrink-0"
                         >
                           <Square className="w-3 h-3" />
-                          <span>Stop</span>
+                          <span>{t('extras.stop')}</span>
                         </button>
                       ) : (
                         <button
@@ -496,14 +501,14 @@ export function RemoteExtrasPanel({
                           className="min-h-[34px] px-2.5 text-xs font-semibold text-white bg-zinc-900 hover:bg-zinc-800 disabled:opacity-40 rounded-lg flex items-center gap-1 cursor-pointer shrink-0"
                         >
                           <Play className="w-3 h-3" />
-                          <span>Uruchom</span>
+                          <span>{t('extras.run')}</span>
                         </button>
                       )}
                       <button
                         type="button"
                         onClick={() => handleEditMacro(macro)}
-                        title="Edytuj makro"
-                        aria-label={`Edytuj makro ${macro.name}`}
+                        title={t('extras.editMacroTitle')}
+                        aria-label={t('extras.editMacroAria', { name: macro.name })}
                         className="min-w-[32px] min-h-[34px] flex items-center justify-center text-zinc-500 hover:text-zinc-900 hover:bg-zinc-200/70 rounded-lg cursor-pointer shrink-0"
                       >
                         <Pencil className="w-3.5 h-3.5" />
@@ -512,8 +517,8 @@ export function RemoteExtrasPanel({
                         <button
                           type="button"
                           onClick={() => onPinMacro(macro)}
-                          title="Dodaj jako przycisk na pilocie"
-                          aria-label={`Przypnij makro ${macro.name} do pilota`}
+                          title={t('extras.pinMacroTitle')}
+                          aria-label={t('extras.pinMacroAria', { name: macro.name })}
                           className="min-w-[32px] min-h-[34px] flex items-center justify-center text-zinc-600 hover:text-violet-700 hover:bg-violet-50 rounded-lg cursor-pointer shrink-0"
                         >
                           <Pin className="w-3.5 h-3.5" />
@@ -524,7 +529,7 @@ export function RemoteExtrasPanel({
                         onClick={() =>
                           setConfirmDeleteMacroId((prev) => (prev === macro.id ? null : macro.id))
                         }
-                        aria-label={`Usuń makro ${macro.name}`}
+                        aria-label={t('extras.deleteMacroAria', { name: macro.name })}
                         className="min-w-[32px] min-h-[34px] flex items-center justify-center text-zinc-400 hover:text-red-600 rounded-lg cursor-pointer shrink-0"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -534,8 +539,10 @@ export function RemoteExtrasPanel({
                       <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg bg-red-50 border border-red-200 text-[11px]">
                         <span className="text-red-900">
                           {bindCount > 0
-                            ? `Przypięte do ${bindCount} ${bindCount === 1 ? 'przycisku' : 'przycisków'}! Usunąć?`
-                            : 'Usunąć to makro?'}
+                            ? t('extras.deleteMacroBoundConfirm', {
+                                bindings: tPlural('plural.binding', bindCount),
+                              })
+                            : t('extras.deleteMacroConfirm')}
                         </span>
                         <div className="flex items-center gap-1 shrink-0">
                           <button
@@ -547,14 +554,14 @@ export function RemoteExtrasPanel({
                             }}
                             className="px-2 py-0.5 rounded-md bg-red-600 text-white font-semibold cursor-pointer"
                           >
-                            Tak
+                            {t('app.yes')}
                           </button>
                           <button
                             type="button"
                             onClick={() => setConfirmDeleteMacroId(null)}
                             className="px-2 py-0.5 rounded-md bg-white border border-zinc-300 text-zinc-700 cursor-pointer"
                           >
-                            Nie
+                            {t('app.no')}
                           </button>
                         </div>
                       </div>
@@ -571,10 +578,10 @@ export function RemoteExtrasPanel({
         <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 space-y-3">
           <div>
             <h3 className="font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-              Timer uśpienia na ESP8266
+              {t('extras.sleepTimer')}
             </h3>
             <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-              Odliczanie działa w samej płytce ESP8266 — zadziała nawet po zamknięciu telefonu.
+              {t('extras.timerActiveLabel')}
             </p>
           </div>
 
@@ -585,7 +592,7 @@ export function RemoteExtrasPanel({
                   {formatRemaining(timerStatus.remainingSec)}
                 </div>
                 <div className="text-[11px] text-zinc-300 truncate">
-                  {timerStatus.label || 'Zaplanowana komenda IR'}
+                  {timerStatus.label || t('extras.sleepTimer')}
                 </div>
               </div>
               <button
@@ -594,14 +601,14 @@ export function RemoteExtrasPanel({
                 onClick={handleCancelTimer}
                 className="min-h-[38px] px-3 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-lg cursor-pointer shrink-0"
               >
-                Anuluj
+                {t('app.cancel')}
               </button>
             </div>
           ) : (
             <>
               <div>
                 <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-400 mb-1">
-                  Przycisk do wysłania po odliczaniu
+                  {t('extras.timerTarget')}
                 </label>
                 <select
                   value={timerTargetKey}
@@ -644,7 +651,7 @@ export function RemoteExtrasPanel({
                   onClick={() => handleStartTimer(customMinutes)}
                   className="flex-1 min-h-[38px] text-xs font-semibold text-white bg-orange-600 hover:bg-orange-700 rounded-lg cursor-pointer"
                 >
-                  Ustaw timer
+                  {t('extras.timerStart')}
                 </button>
               </div>
               {(onPinTimer || onPinTimerCancel) && (
@@ -659,12 +666,13 @@ export function RemoteExtrasPanel({
                           opt?.buttonId,
                           opt?.part
                         );
-                        setTimerMsg(`Dodano przycisk „Sen ${Math.max(1, Math.round(customMinutes) || 30)} min” na pilocie.`);
                       }}
                       className="flex-1 min-h-[36px] px-2.5 text-xs font-medium text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <Pin className="w-3.5 h-3.5 shrink-0" />
-                      <span>Przypnij ({Math.max(1, Math.round(customMinutes) || 30)} min)</span>
+                      <span>
+                        {t('extras.timerPinBtn')} ({Math.max(1, Math.round(customMinutes) || 30)} min)
+                      </span>
                     </button>
                   )}
                   {onPinTimerCancel && (
@@ -672,12 +680,11 @@ export function RemoteExtrasPanel({
                       type="button"
                       onClick={() => {
                         onPinTimerCancel();
-                        setTimerMsg('Dodano przycisk „Anuluj sen” na pilocie.');
                       }}
                       className="flex-1 min-h-[36px] px-2.5 text-xs font-medium text-red-800 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <Pin className="w-3.5 h-3.5 shrink-0" />
-                      <span>Przypnij „Anuluj sen”</span>
+                      <span>{t('extras.timerPinCancelBtn')}</span>
                     </button>
                   )}
                 </div>

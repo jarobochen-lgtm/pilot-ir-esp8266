@@ -123,11 +123,18 @@ export async function sendIrSignal(
   settings: ConnectionSettings,
   signal: IRSignal,
   apIpFallback = '192.168.4.1'
-): Promise<{ ok: boolean; note: string; resolvedUrl?: string }> {
+): Promise<{
+  ok: boolean;
+  note: string;
+  noteKey?: 'esp.previewNote' | 'esp.httpError' | 'esp.autoSwitched' | 'esp.sentVia' | 'esp.timeout' | 'esp.unreachable';
+  noteVars?: Record<string, string | number>;
+  resolvedUrl?: string;
+}> {
   if (settings.mode === 'preview') {
     return {
       ok: true,
       note: 'Wysłano w trybie podglądu (bez połączenia z płytką)',
+      noteKey: 'esp.previewNote',
     };
   }
 
@@ -151,19 +158,30 @@ export async function sendIrSignal(
     );
 
     if (!res.ok) {
-      return { ok: false, note: `Błąd ESP8266: HTTP ${res.status}` };
+      return {
+        ok: false,
+        note: `Błąd ESP8266: HTTP ${res.status}`,
+        noteKey: 'esp.httpError',
+        noteVars: { status: res.status },
+      };
     }
     return {
       ok: true,
       note: switched ? `Auto-przełączono na ${baseUrl}` : `Nadano przez ${baseUrl}`,
+      noteKey: switched ? 'esp.autoSwitched' : 'esp.sentVia',
+      noteVars: { url: baseUrl },
       resolvedUrl: switched ? baseUrl : undefined,
     };
   } catch (err) {
-    const note =
-      err instanceof Error && err.name === 'AbortError'
-        ? 'Przekroczono limit czasu połączenia z ESP8266'
-        : 'Nie można połączyć się z ESP8266 w sieci lokalnej';
-    return { ok: false, note };
+    const isTimeout = err instanceof Error && err.name === 'AbortError';
+    const note = isTimeout
+      ? 'Przekroczono limit czasu połączenia z ESP8266'
+      : 'Nie można połączyć się z ESP8266 w sieci lokalnej';
+    return {
+      ok: false,
+      note,
+      noteKey: isTimeout ? 'esp.timeout' : 'esp.unreachable',
+    };
   }
 }
 

@@ -55,6 +55,7 @@ import { PWAInstallButton } from './PWAInstallButton';
 import { RemoteButtonGrid } from './RemoteButtonGrid';
 import { RemoteExtrasPanel } from './RemoteExtrasPanel';
 import { RoomManagerModal } from './RoomManager';
+import { TranslationKey, useI18n } from '../i18n';
 
 interface RemoteViewProps {
   devices: RemoteDevice[];
@@ -128,6 +129,25 @@ const AC_MODES: NonNullable<RemoteDevice['acState']>['mode'][] = [
 
 const AC_FANS: NonNullable<RemoteDevice['acState']>['fan'][] = ['Auto', 'Niski', 'Średni', 'Wysoki'];
 
+const AC_MODE_KEYS: Record<NonNullable<RemoteDevice['acState']>['mode'], TranslationKey> = {
+  Chłodzenie: 'ac.mode.cool',
+  Grzanie: 'ac.mode.heat',
+  Osuszanie: 'ac.mode.dry',
+  Wentylator: 'ac.mode.fan',
+  Auto: 'ac.mode.auto',
+};
+
+const AC_FAN_KEYS: Record<NonNullable<RemoteDevice['acState']>['fan'], TranslationKey> = {
+  Auto: 'ac.fan.auto',
+  Niski: 'ac.fan.low',
+  Średni: 'ac.fan.medium',
+  Wysoki: 'ac.fan.high',
+};
+
+function tplKey(id: string, field: 'label' | 'defaultName' | 'description'): TranslationKey {
+  return `tpl.${id}.${field}` as TranslationKey;
+}
+
 export function RemoteView({
   devices,
   activeDeviceId,
@@ -172,6 +192,7 @@ export function RemoteView({
   onSaveRoom,
   onDeleteRoom,
 }: RemoteViewProps) {
+  const { t } = useI18n();
   const activeDevice = devices.find((d) => d.id === activeDeviceId) ?? devices[0];
   const activeRoomConnection = resolveRoomConnection(
     connection,
@@ -228,7 +249,7 @@ export function RemoteView({
   const [showAddDevice, setShowAddDevice] = useState(false);
   const [newDevName, setNewDevName] = useState('');
   const [newDevBrand, setNewDevBrand] = useState('');
-  const [newDevRoom, setNewDevRoom] = useState('Salon');
+  const [newDevRoom, setNewDevRoom] = useState(() => t('remote.defaultRoom'));
   const [newDevTemplateId, setNewDevTemplateId] = useState<string>(REMOTE_TEMPLATES[0].id);
 
   // Add button form state
@@ -256,7 +277,13 @@ export function RemoteView({
           });
           setListening(false);
           hapticCapture(hapticsEnabled);
-          setLearnNotice(`Odebrano: ${res.data.protocol} · ${res.data.code} (${res.data.bits}b) — kliknij przycisk, aby nadpisać.`);
+          setLearnNotice(
+            t('remote.learnNoticeCaptured', {
+              protocol: res.data.protocol,
+              code: res.data.code,
+              bits: res.data.bits,
+            })
+          );
         }
       } finally {
         inFlight = false;
@@ -424,7 +451,7 @@ export function RemoteView({
     if (activeRoomConnection.mode !== 'hardware') {
       setListening(false);
       if (!preserveNotice) {
-        setLearnNotice('Połącz się z ESP8266 w trybie sprzętowym, aby odbierać kody IR.');
+        setLearnNotice(t('remote.learnNoticeNeedHw'));
       }
       return;
     }
@@ -436,12 +463,14 @@ export function RemoteView({
       setListening(true);
       if (!preserveNotice) {
         setLearnNotice(
-          `Skieruj oryginalny pilot w odbiornik ESP8266 (${activeRoomConnection.endpointUrl.replace(/^https?:\/\//, '')})...`
+          t('remote.learnNoticePoint', {
+            host: activeRoomConnection.endpointUrl.replace(/^https?:\/\//, ''),
+          })
         );
       }
     } else {
       setListening(false);
-      setLearnNotice(res.error ?? 'Błąd startu nasłuchu IR w ESP8266.');
+      setLearnNotice(res.error ?? t('remote.learnNoticeStartError'));
     }
   };
 
@@ -466,7 +495,7 @@ export function RemoteView({
           ? `${btn.label} (${part === 'primary' ? btn.primaryLabel || '+' : btn.secondaryLabel || '-'})`
           : btn.label;
       setHoveredInfo({ label: lbl, signal: sig });
-      setLearnNotice('Najpierw odbierz sygnał IR z odbiornika ESP8266.');
+      setLearnNotice(t('remote.learnNoticeNeedCapture'));
       return;
     }
     const assignedCopy = {
@@ -489,7 +518,13 @@ export function RemoteView({
     setTxFlash(true);
     window.setTimeout(() => setTxFlash(false), 180);
 
-    setLearnNotice(`Nadpisano: ${btn.label}${partText} → ${assignedCopy.protocol} ${assignedCopy.code}`);
+    setLearnNotice(
+      t('remote.learnNoticeAssigned', {
+        target: `${btn.label}${partText}`,
+        protocol: assignedCopy.protocol,
+        code: assignedCopy.code,
+      })
+    );
     setCaptured(null);
 
     if (connection.mode === 'hardware') {
@@ -507,7 +542,7 @@ export function RemoteView({
             captured ? (
               <>
                 <div className="text-[11px] font-semibold text-emerald-400 truncate">
-                  {activeDevice.name} · Odebrano kod
+                  {activeDevice.name} · {t('remote.learnReceived')}
                 </div>
                 <div className="font-mono text-sm font-semibold text-white truncate">
                   {captured.protocol} · {captured.code} ({captured.bits}b)
@@ -516,14 +551,14 @@ export function RemoteView({
             ) : (
               <>
                 <div className="text-[11px] font-semibold text-orange-400 truncate">
-                  {activeDevice.name} · Uczenie IR
+                  {activeDevice.name} · {t('remote.learnTitle')}
                 </div>
                 <div className="text-xs text-zinc-300 truncate">
                   {listening
                     ? activeRoomConnection.mode === 'hardware'
-                      ? 'Nasłuch ESP8266... naciśnij pilot'
-                      : 'Wymagany tryb sprzętowy ESP8266'
-                    : 'Gotowy do przypisania kodu'}
+                      ? t('remote.learnListeningHw')
+                      : t('remote.learnRequiresHw')
+                    : t('remote.learnReady')}
                 </div>
               </>
             )
@@ -558,12 +593,12 @@ export function RemoteView({
             <button
               type="button"
               onClick={onToggleEditLocked}
-              title="Edycja zablokowana — kliknij, aby odblokować"
-              aria-label="Odblokuj edycję"
+              title={t('remote.lockedTitle')}
+              aria-label={t('remote.lockedTitle')}
               className="min-h-[36px] px-2.5 py-1 rounded-xl text-xs font-semibold flex items-center gap-1.5 bg-zinc-800 text-zinc-300 hover:bg-zinc-700 hover:text-white cursor-pointer"
             >
               <Lock className="w-3.5 h-3.5" />
-              <span>Zablok.</span>
+              <span>{t('remote.locked')}</span>
             </button>
           ) : (
             <>
@@ -575,7 +610,7 @@ export function RemoteView({
                       prev === activeDevice.id ? null : activeDevice.id
                     )
                   }
-                  aria-label={`Usuń ${activeDevice.name}`}
+                  aria-label={`${t('app.delete')} ${activeDevice.name}`}
                   className="min-w-[34px] min-h-[36px] flex items-center justify-center rounded-xl bg-zinc-800 text-red-400 hover:bg-red-950/60 cursor-pointer"
                 >
                   <Trash2 className="w-4 h-4" />
@@ -591,7 +626,7 @@ export function RemoteView({
                 }`}
               >
                 <Radio className="w-3.5 h-3.5" />
-                <span>{learnMode ? 'Zakończ' : 'Uczenie IR'}</span>
+                <span>{learnMode ? t('remote.finishLearn') : t('remote.learnMode')}</span>
               </button>
               <button
                 type="button"
@@ -610,7 +645,7 @@ export function RemoteView({
                 }`}
               >
                 {editMode ? <Check className="w-3.5 h-3.5" /> : <Pencil className="w-3.5 h-3.5" />}
-                <span>{editMode ? 'Gotowe' : editLabel}</span>
+                <span>{editMode ? t('app.done') : editLabel}</span>
               </button>
             </>
           )}
@@ -629,7 +664,7 @@ export function RemoteView({
 
       {editMode && confirmDeleteDeviceId === activeDevice.id && appMode === 'pilot' && devices.length > 1 && (
         <div className="flex items-center justify-between gap-2 bg-red-950/70 border border-red-700/60 px-3 py-2 rounded-xl text-xs">
-          <span className="text-red-200">Usunąć pilota „{activeDevice.name}”?</span>
+          <span className="text-red-200">{t('remote.deleteConfirm', { name: activeDevice.name })}</span>
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
@@ -640,14 +675,14 @@ export function RemoteView({
               }}
               className="px-2.5 py-1 rounded-lg bg-red-600 text-white font-semibold cursor-pointer"
             >
-              Tak
+              {t('app.yes')}
             </button>
             <button
               type="button"
               onClick={() => setConfirmDeleteDeviceId(null)}
               className="px-2.5 py-1 rounded-lg bg-zinc-800 text-zinc-200 cursor-pointer"
             >
-              Nie
+              {t('app.no')}
             </button>
           </div>
         </div>
@@ -670,7 +705,7 @@ export function RemoteView({
               className="min-h-[34px] px-2.5 py-1 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium flex items-center gap-1.5 cursor-pointer"
             >
               <Pencil className="w-3.5 h-3.5" />
-              <span>{showEditDeviceMeta ? 'Zamknij dane' : 'Nazwa i opis'}</span>
+              <span>{showEditDeviceMeta ? t('remote.closeMetaBtn') : t('remote.metaBtn')}</span>
             </button>
             <button
               type="button"
@@ -678,7 +713,7 @@ export function RemoteView({
               className="min-h-[34px] px-2.5 py-1 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium flex items-center gap-1.5 cursor-pointer"
             >
               <Copy className="w-3.5 h-3.5" />
-              <span>Duplikuj pilota</span>
+              <span>{t('remote.duplicateBtn')}</span>
             </button>
             <button
               type="button"
@@ -686,7 +721,7 @@ export function RemoteView({
               className="min-h-[34px] px-2.5 py-1 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium flex items-center gap-1.5 cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
-              <span>Eksportuj JSON</span>
+              <span>{t('remote.exportJsonBtn')}</span>
             </button>
             {appMode === 'pilot' && devices.length > 1 && (
               <>
@@ -694,8 +729,8 @@ export function RemoteView({
                   type="button"
                   disabled={activeDeviceIndex <= 0}
                   onClick={() => onReorderDevices(activeDeviceIndex, activeDeviceIndex - 1)}
-                  title="Przesuń pilota wcześniej"
-                  aria-label="Przesuń pilota wcześniej"
+                  title={t('remote.movePrev')}
+                  aria-label={t('remote.movePrev')}
                   className="min-w-[34px] min-h-[34px] flex items-center justify-center rounded-xl bg-zinc-800 hover:bg-zinc-700 disabled:opacity-35 text-zinc-200 cursor-pointer"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
@@ -704,8 +739,8 @@ export function RemoteView({
                   type="button"
                   disabled={activeDeviceIndex < 0 || activeDeviceIndex >= devices.length - 1}
                   onClick={() => onReorderDevices(activeDeviceIndex, activeDeviceIndex + 1)}
-                  title="Przesuń pilota później"
-                  aria-label="Przesuń pilota później"
+                  title={t('remote.moveNext')}
+                  aria-label={t('remote.moveNext')}
                   className="min-w-[34px] min-h-[34px] flex items-center justify-center rounded-xl bg-zinc-800 hover:bg-zinc-700 disabled:opacity-35 text-zinc-200 cursor-pointer"
                 >
                   <ArrowRight className="w-3.5 h-3.5" />
@@ -715,7 +750,7 @@ export function RemoteView({
             {isPresetDevice(activeDevice.id) &&
               (confirmResetId === activeDevice.id ? (
                 <div className="flex items-center gap-1.5 bg-red-950/70 border border-red-700/60 px-2.5 py-1 rounded-xl text-xs">
-                  <span className="text-red-200">Przywrócić domyślne?</span>
+                  <span className="text-red-200">{t('remote.resetConfirm')}</span>
                   <button
                     type="button"
                     onClick={() => {
@@ -724,14 +759,14 @@ export function RemoteView({
                     }}
                     className="px-2 py-0.5 rounded-lg bg-red-600 text-white font-semibold cursor-pointer"
                   >
-                    Tak
+                    {t('app.yes')}
                   </button>
                   <button
                     type="button"
                     onClick={() => setConfirmResetId(null)}
                     className="px-2 py-0.5 rounded-lg bg-zinc-800 text-zinc-200 cursor-pointer"
                   >
-                    Nie
+                    {t('app.no')}
                   </button>
                 </div>
               ) : (
@@ -741,7 +776,7 @@ export function RemoteView({
                   className="min-h-[34px] px-2.5 py-1 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium flex items-center gap-1.5 cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Resetuj układ</span>
+                  <span>{t('remote.resetBtn')}</span>
                 </button>
               ))}
           </div>
@@ -753,19 +788,18 @@ export function RemoteView({
                 if (!metaName.trim()) return;
                 onUpdateDevice(activeDevice.id, {
                   name: metaName.trim(),
-                  brand: metaBrand.trim() || 'Własne IR',
-                  room: metaRoom.trim() || 'Dom',
+                  brand: metaBrand.trim() || 'IR',
+                  room: metaRoom.trim() || 'Home',
                   category: metaCategory,
                 });
                 setShowEditDeviceMeta(false);
-                setActionNotice(`Zapisano dane pilota „${metaName.trim()}”.`);
               }}
               className="p-3 rounded-2xl bg-zinc-950 border border-zinc-800 space-y-2"
             >
               <input
                 type="text"
                 required
-                placeholder="Nazwa pilota"
+                placeholder={t('remote.name')}
                 value={metaName}
                 onChange={(e) => setMetaName(e.target.value)}
                 className="w-full min-h-[38px] px-3 text-xs bg-zinc-900 border border-zinc-700 rounded-lg text-white focus:outline-none focus:border-orange-500"
@@ -773,7 +807,7 @@ export function RemoteView({
               <div className="grid grid-cols-2 gap-2">
                 <input
                   type="text"
-                  placeholder="Marka / opis"
+                  placeholder={t('remote.brand')}
                   value={metaBrand}
                   onChange={(e) => setMetaBrand(e.target.value)}
                   className="min-h-[38px] px-3 text-xs bg-zinc-900 border border-zinc-700 rounded-lg text-white focus:outline-none focus:border-orange-500"
@@ -781,7 +815,7 @@ export function RemoteView({
                 <input
                   type="text"
                   list="ir-room-options"
-                  placeholder="Pokój"
+                  placeholder={t('remote.room')}
                   value={metaRoom}
                   onChange={(e) => setMetaRoom(e.target.value)}
                   className="min-h-[38px] px-3 text-xs bg-zinc-900 border border-zinc-700 rounded-lg text-white focus:outline-none focus:border-orange-500"
@@ -793,17 +827,17 @@ export function RemoteView({
                   onChange={(e) => setMetaCategory(e.target.value as DeviceCategory)}
                   className="flex-1 min-h-[38px] px-2.5 text-xs bg-zinc-900 border border-zinc-700 rounded-lg text-white"
                 >
-                  <option value="tv">Telewizor</option>
-                  <option value="audio">Audio / Hi-Fi</option>
-                  <option value="stb">Dekoder TV</option>
-                  <option value="ac">Klimatyzacja</option>
-                  <option value="custom">Inne</option>
+                  <option value="tv">{t('remote.categoryTv')}</option>
+                  <option value="audio">{t('remote.categoryAudio')}</option>
+                  <option value="stb">{t('remote.categoryStb')}</option>
+                  <option value="ac">{t('remote.categoryAc')}</option>
+                  <option value="custom">{t('remote.categoryCustom')}</option>
                 </select>
                 <button
                   type="submit"
                   className="min-h-[38px] px-4 text-xs font-semibold text-white bg-orange-600 hover:bg-orange-700 rounded-lg cursor-pointer"
                 >
-                  Zapisz
+                  {t('app.save')}
                 </button>
               </div>
             </form>
@@ -835,8 +869,8 @@ export function RemoteView({
               <span className="text-zinc-300 break-words">
                 {learnNotice ??
                   (captured
-                    ? 'Kliknij przycisk na pilocie, aby nadpisać jego kod.'
-                    : 'Najedź na przycisk, aby podejrzeć przypisany kod.')}
+                    ? t('remote.learnPromptAssign')
+                    : t('remote.learnPromptHover'))}
               </span>
             )}
             {activeRoomConnection.mode === 'hardware' && (
@@ -845,7 +879,7 @@ export function RemoteView({
                 onClick={() => beginHardwareListen(false)}
                 className="px-2 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-[11px] font-medium text-zinc-200 whitespace-nowrap shrink-0 cursor-pointer"
               >
-                Nasłuchuj
+                {t('remote.listenBtn')}
               </button>
             )}
           </div>
@@ -868,12 +902,12 @@ export function RemoteView({
     if (btn.role === 'macro') {
       const macro = macros.find((m) => m.id === btn.macroId);
       if (!macro) {
-        setActionNotice('Ten przycisk nie ma przypisanego makra — otwórz Edytuj i wybierz makro.');
+        setActionNotice(t('remote.noticeNoMacro'));
         return;
       }
       setTxFlash(true);
       window.setTimeout(() => setTxFlash(false), 180);
-      setActionNotice(`Uruchomiono makro: ${macro.name}`);
+      setActionNotice(t('remote.noticeMacroStarted', { name: macro.name }));
       await onRunMacro(macro);
       return;
     }
@@ -888,8 +922,8 @@ export function RemoteView({
       setTimerSync({ status: { active: false, remainingSec: 0 }, seq: Date.now() });
       setActionNotice(
         res.ok
-          ? 'Anulowano timer uśpienia.'
-          : 'Zatrzymano timer lokalnie (brak połączenia z ESP8266).'
+          ? t('remote.noticeTimerCancelled')
+          : t('remote.noticeTimerStoppedLocal')
       );
       return;
     }
@@ -907,7 +941,7 @@ export function RemoteView({
             b.role !== 'timer_cancel'
         );
       if (!targetBtn) {
-        setActionNotice('Brak przycisku docelowego dla timera.');
+        setActionNotice(t('remote.noticeTimerNoTarget'));
         return;
       }
       const isSec = btn.timerTargetPart === 'secondary' && !!targetBtn.secondarySignal;
@@ -930,9 +964,9 @@ export function RemoteView({
       if (res.resolvedUrl && !targetConn.strictEndpoint) onResolvedEndpoint?.(res.resolvedUrl);
       if (res.ok && res.status) {
         setTimerSync({ status: res.status, seq: Date.now() });
-        setActionNotice(`Timer ustawiony na ${minutes} min → ${targetLabel}`);
+        setActionNotice(t('remote.noticeTimerSet', { minutes, target: targetLabel }));
       } else {
-        setActionNotice(res.error ?? 'Nie udało się ustawić timera na ESP8266.');
+        setActionNotice(res.error ?? t('remote.noticeTimerError'));
       }
       return;
     }
@@ -968,7 +1002,7 @@ export function RemoteView({
       <div className="w-full flex items-center gap-2 overflow-x-auto pb-1">
         <span className="shrink-0 inline-flex items-center gap-1 text-[11px] font-semibold text-amber-600 dark:text-amber-400 px-1">
           <Star className="w-3.5 h-3.5 fill-amber-400" />
-          <span>Ulubione</span>
+          <span>{t('remote.favorites')}</span>
         </span>
         {resolvedFavorites.map(({ fav, device, label, sendBtn }) => (
           <div key={fav.id} className="shrink-0 flex items-center">
@@ -990,7 +1024,7 @@ export function RemoteView({
               <button
                 type="button"
                 onClick={() => onToggleFavorite(fav.deviceId, fav.buttonId, fav.part)}
-                aria-label={`Usuń ${label} z ulubionych`}
+                aria-label={t('remote.removeFavoriteAria', { label })}
                 className="min-h-[36px] px-1.5 rounded-r-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-400 hover:text-red-600 cursor-pointer flex items-center"
               >
                 <X className="w-3 h-3" />
@@ -1015,7 +1049,7 @@ export function RemoteView({
     };
     onAddButton(activeDevice.id, btn);
     setSelectedButtonId(btn.id);
-    setActionNotice(`Dodano przycisk makra „${macro.name}” na pilocie.`);
+    setActionNotice(t('remote.noticeMacroPinned', { name: macro.name }));
   };
 
   const handlePinTimer = (
@@ -1025,7 +1059,7 @@ export function RemoteView({
   ) => {
     const btn: RemoteButton = {
       id: `tmrbtn-${Date.now()}`,
-      label: `Sen ${minutes} min`,
+      label: t('grid.timerLabel', { minutes }),
       role: 'timer',
       width: 'half',
       height: 'normal',
@@ -1037,13 +1071,13 @@ export function RemoteView({
     };
     onAddButton(activeDevice.id, btn);
     setSelectedButtonId(btn.id);
-    setActionNotice(`Dodano przycisk timera „Sen ${minutes} min” na pilocie.`);
+    setActionNotice(t('remote.noticeTimerPinned', { minutes }));
   };
 
   const handlePinTimerCancel = () => {
     const btn: RemoteButton = {
       id: `tmrcancel-${Date.now()}`,
-      label: 'Anuluj sen',
+      label: t('grid.timerCancelLabel'),
       role: 'timer_cancel',
       width: 'half',
       height: 'normal',
@@ -1052,7 +1086,7 @@ export function RemoteView({
     };
     onAddButton(activeDevice.id, btn);
     setSelectedButtonId(btn.id);
-    setActionNotice('Dodano przycisk „Anuluj sen” na pilocie.');
+    setActionNotice(t('remote.noticeTimerCancelPinned'));
   };
 
   const filteredDevices = (() => {
@@ -1079,9 +1113,9 @@ export function RemoteView({
 
     const created: RemoteDevice = {
       id,
-      name: newDevName.trim() || tpl.defaultName,
+      name: newDevName.trim() || t(tplKey(tpl.id, 'defaultName')),
       brand: newDevBrand.trim() || tpl.brand,
-      room: newDevRoom.trim() || 'Dom',
+      room: newDevRoom.trim() || t('remote.defaultRoom'),
       category: tpl.category,
       buttons: baseButtons,
       acState:
@@ -1095,7 +1129,7 @@ export function RemoteView({
     setNewDevName('');
     setNewDevBrand('');
     setShowAddDevice(false);
-    setActionNotice(`Dodano pilota „${created.name}” z szablonu.`);
+    setActionNotice(t('remote.noticeDeviceCreated', { name: created.name }));
   };
 
   const handleCreateButton = (e: React.FormEvent) => {
@@ -1156,7 +1190,7 @@ export function RemoteView({
                         : 'bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800'
                     }`}
                   >
-                    {room === 'ALL' ? 'Wszystkie' : room}
+                    {room === 'ALL' ? t('remote.allRooms') : room}
                   </button>
                 );
               })}
@@ -1164,11 +1198,11 @@ export function RemoteView({
               <button
                 type="button"
                 onClick={() => setIsRoomModalOpen(true)}
-                title="Edytuj pomieszczenia i adresy ESP8266"
+                title={t('remote.roomsTitle')}
                 className="min-h-[32px] px-2.5 py-1 rounded-lg text-[11px] font-medium whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-800 hover:border-orange-500 transition-colors ml-auto"
               >
                 <DoorOpen className="w-3.5 h-3.5 text-orange-600" />
-                <span>Pokoje</span>
+                <span>{t('remote.roomsBtn')}</span>
               </button>
             )}
           </div>
@@ -1211,27 +1245,27 @@ export function RemoteView({
                 className="min-h-[40px] px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 bg-white dark:bg-zinc-900 text-orange-600 border border-zinc-200 dark:border-zinc-800 hover:bg-orange-50 dark:hover:bg-zinc-800 flex items-center gap-1 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>{showAddDevice ? 'Anuluj' : 'Dodaj'}</span>
+                <span>{showAddDevice ? t('app.cancel') : t('app.add')}</span>
               </button>
               <button
                 type="button"
                 onClick={() => importInputRef.current?.click()}
-                aria-label="Importuj pilota z pliku JSON lub Flipper .ir"
-                title="Importuj pilota z pliku JSON lub Flipper .ir"
+                aria-label={t('remote.import')}
+                title={t('remote.import')}
                 className="min-h-[40px] px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800 flex items-center gap-1 cursor-pointer"
               >
                 <Upload className="w-3.5 h-3.5" />
-                <span>Import</span>
+                <span>{t('remote.import')}</span>
               </button>
               <button
                 type="button"
                 onClick={onOpenDatabaseBrowser}
-                aria-label="Pobierz pilota z bazy online Flipper / GitHub"
-                title="Pobierz pilota z bazy online (Flipper-IRDB / GitHub)"
+                aria-label={t('remote.database')}
+                title={t('remote.database')}
                 className="min-h-[40px] px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 bg-white dark:bg-zinc-900 text-orange-600 border border-zinc-200 dark:border-zinc-800 hover:bg-orange-50 dark:hover:bg-zinc-800 flex items-center gap-1 cursor-pointer"
               >
                 <Database className="w-3.5 h-3.5" />
-                <span>Baza</span>
+                <span>{t('remote.database')}</span>
               </button>
             </>
           )}
@@ -1244,28 +1278,30 @@ export function RemoteView({
             onSubmit={handleCreateDevice}
             className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 space-y-3"
           >
-            <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Nowy pilot (z szablonu)</div>
+            <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{t('remote.newRemote')}</div>
             <select
               value={newDevTemplateId}
               onChange={(e) => {
                 const nextId = e.target.value;
                 setNewDevTemplateId(nextId);
                 const tpl = REMOTE_TEMPLATES.find((t) => t.id === nextId);
-                if (tpl && !newDevName.trim()) setNewDevName(tpl.defaultName);
+                if (tpl && !newDevName.trim()) setNewDevName(t(tplKey(tpl.id, 'defaultName')));
                 if (tpl) setNewDevBrand(tpl.brand);
               }}
               className="w-full min-h-[44px] px-2.5 py-2 text-sm border border-zinc-300 dark:border-zinc-700 rounded-xl bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-orange-600"
             >
               {REMOTE_TEMPLATES.map((tpl) => (
                 <option key={tpl.id} value={tpl.id}>
-                  {tpl.label}
+                  {t(tplKey(tpl.id, 'label'))}
                 </option>
               ))}
             </select>
-            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 -mt-1">{selectedTemplate.description}</p>
+            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 -mt-1">
+              {t(tplKey(selectedTemplate.id, 'description'))}
+            </p>
             <input
               type="text"
-              placeholder={selectedTemplate.defaultName}
+              placeholder={t(tplKey(selectedTemplate.id, 'defaultName'))}
               value={newDevName}
               onChange={(e) => setNewDevName(e.target.value)}
               className="w-full min-h-[44px] px-3 py-2 text-sm border border-zinc-300 dark:border-zinc-700 rounded-xl bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-orange-600"
@@ -1273,7 +1309,7 @@ export function RemoteView({
             <div className="grid grid-cols-2 gap-2">
               <input
                 type="text"
-                placeholder="Marka"
+                placeholder={t('remote.brand')}
                 value={newDevBrand}
                 onChange={(e) => setNewDevBrand(e.target.value)}
                 className="min-h-[44px] px-3 py-2 text-sm border border-zinc-300 dark:border-zinc-700 rounded-xl bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-orange-600"
@@ -1281,7 +1317,7 @@ export function RemoteView({
               <input
                 type="text"
                 list="ir-room-options"
-                placeholder="Pokój"
+                placeholder={t('remote.room')}
                 value={newDevRoom}
                 onChange={(e) => setNewDevRoom(e.target.value)}
                 className="min-h-[44px] px-3 py-2 text-sm border border-zinc-300 dark:border-zinc-700 rounded-xl bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-orange-600"
@@ -1291,28 +1327,28 @@ export function RemoteView({
               type="submit"
               className="w-full min-h-[44px] py-2 text-sm font-semibold text-white bg-zinc-900 dark:bg-orange-600 hover:bg-zinc-800 dark:hover:bg-orange-500 rounded-xl cursor-pointer"
             >
-              Utwórz pilota
+              {t('remote.createRemote')}
             </button>
           </form>
         )}
 
         {/* Fizyczny pilot mobilny */}
         <div className="w-full bg-zinc-900 text-zinc-100 rounded-[28px] p-5 border border-zinc-800 shadow-lg space-y-4">
-          {renderRemoteHeaderAndLearnStrip('Edytuj')}
+          {renderRemoteHeaderAndLearnStrip(t('app.edit'))}
 
           {activeDevice.category === 'ac' && activeDevice.acState && (
             <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-4">
               <div className="flex items-baseline justify-between">
                 <span className="font-mono text-4xl font-semibold text-white tabular-nums">
-                  {activeDevice.acState.power ? `${activeDevice.acState.temp}°C` : 'WYŁ.'}
+                  {activeDevice.acState.power ? `${activeDevice.acState.temp}°C` : t('ac.off')}
                 </span>
                 <span className="text-xs font-medium text-zinc-400">
-                  {activeDevice.acState.mode}
+                  {t(AC_MODE_KEYS[activeDevice.acState.mode])}
                 </span>
               </div>
               <div className="mt-3 pt-3 border-t border-zinc-800 flex items-center justify-between text-xs text-zinc-400">
-                <span>Nawiew: {activeDevice.acState.fan}</span>
-                <span>Żaluzje: {activeDevice.acState.swing ? 'Ruchome' : 'Stałe'}</span>
+                <span>{t('ac.fan')}: {t(AC_FAN_KEYS[activeDevice.acState.fan])}</span>
+                <span>{t('ac.swing')}: {activeDevice.acState.swing ? t('ac.swingOn') : t('ac.swingOff')}</span>
               </div>
             </div>
           )}
@@ -1398,33 +1434,35 @@ export function RemoteView({
             className="hidden"
           />
           <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-            <h2 className="font-display text-base font-semibold text-zinc-900 dark:text-zinc-100">Urządzenia</h2>
+            <h2 className="font-display text-base font-semibold text-zinc-900 dark:text-zinc-100">
+              {t('remote.devicesTitle')}
+            </h2>
             {!editLocked && (
               <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
                   onClick={onOpenDatabaseBrowser}
-                  title="Przeglądaj bazy pilotów online (Flipper-IRDB / GitHub)"
+                  title={t('remote.database')}
                   className="min-h-[38px] px-2.5 py-1.5 text-xs font-semibold text-white bg-orange-600 hover:bg-orange-500 rounded-lg flex items-center gap-1 whitespace-nowrap cursor-pointer"
                 >
                   <Database className="w-3.5 h-3.5" />
-                  <span>Baza</span>
+                  <span>{t('remote.database')}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => importInputRef.current?.click()}
-                  title="Importuj pilota IR z pliku JSON lub Flipper .ir"
+                  title={t('remote.importLong')}
                   className="min-h-[38px] px-2.5 py-1.5 text-xs font-semibold text-zinc-700 dark:text-zinc-200 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800 rounded-lg flex items-center gap-1 whitespace-nowrap cursor-pointer"
                 >
                   <Upload className="w-3.5 h-3.5" />
-                  <span>Importuj</span>
+                  <span>{t('remote.importLong')}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowAddDevice((v) => !v)}
                   className="min-h-[38px] px-3 py-1.5 text-xs font-semibold text-zinc-800 dark:text-zinc-100 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 rounded-lg whitespace-nowrap cursor-pointer"
                 >
-                  {showAddDevice ? 'Anuluj' : 'Dodaj nowe'}
+                  {showAddDevice ? t('app.cancel') : t('remote.addNew')}
                 </button>
               </div>
             )}
@@ -1450,21 +1488,23 @@ export function RemoteView({
                   const nextId = e.target.value;
                   setNewDevTemplateId(nextId);
                   const tpl = REMOTE_TEMPLATES.find((t) => t.id === nextId);
-                  if (tpl && !newDevName.trim()) setNewDevName(tpl.defaultName);
+                  if (tpl && !newDevName.trim()) setNewDevName(t(tplKey(tpl.id, 'defaultName')));
                   if (tpl) setNewDevBrand(tpl.brand);
                 }}
                 className="w-full min-h-[44px] px-2.5 py-2 text-sm border border-zinc-300 dark:border-zinc-700 rounded-xl bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-orange-600"
               >
                 {REMOTE_TEMPLATES.map((tpl) => (
                   <option key={tpl.id} value={tpl.id}>
-                    {tpl.label}
+                    {t(tplKey(tpl.id, 'label'))}
                   </option>
                 ))}
               </select>
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 -mt-1">{selectedTemplate.description}</p>
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 -mt-1">
+                {t(tplKey(selectedTemplate.id, 'description'))}
+              </p>
               <input
                 type="text"
-                placeholder={selectedTemplate.defaultName}
+                placeholder={t(tplKey(selectedTemplate.id, 'defaultName'))}
                 value={newDevName}
                 onChange={(e) => setNewDevName(e.target.value)}
                 className="w-full min-h-[44px] px-3 py-2 text-sm border border-zinc-300 dark:border-zinc-700 rounded-xl bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-orange-600"
@@ -1472,7 +1512,7 @@ export function RemoteView({
               <div className="grid grid-cols-2 gap-2">
                 <input
                   type="text"
-                  placeholder="Marka / Protokół"
+                  placeholder={t('remote.brandOrProtocol')}
                   value={newDevBrand}
                   onChange={(e) => setNewDevBrand(e.target.value)}
                   className="min-h-[44px] px-3 py-2 text-sm border border-zinc-300 dark:border-zinc-700 rounded-xl bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-orange-600"
@@ -1480,7 +1520,7 @@ export function RemoteView({
                 <input
                   type="text"
                   list="ir-room-options"
-                  placeholder="Pokój"
+                  placeholder={t('remote.room')}
                   value={newDevRoom}
                   onChange={(e) => setNewDevRoom(e.target.value)}
                   className="min-h-[44px] px-3 py-2 text-sm border border-zinc-300 dark:border-zinc-700 rounded-xl bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-orange-600"
@@ -1490,7 +1530,7 @@ export function RemoteView({
                 type="submit"
                 className="w-full min-h-[44px] py-2 text-sm font-semibold text-white bg-zinc-900 dark:bg-orange-600 hover:bg-zinc-800 dark:hover:bg-orange-500 rounded-xl cursor-pointer"
               >
-                Utwórz pilota
+                {t('remote.createRemote')}
               </button>
             </form>
           )}
@@ -1516,7 +1556,7 @@ export function RemoteView({
                           : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-700'
                       }`}
                     >
-                      {room === 'ALL' ? 'Wszystkie' : room}
+                      {room === 'ALL' ? t('remote.allRooms') : room}
                     </button>
                   );
                 })}
@@ -1524,11 +1564,11 @@ export function RemoteView({
                 <button
                   type="button"
                   onClick={() => setIsRoomModalOpen(true)}
-                  title="Edytuj pomieszczenia i adresy ESP8266"
+                  title={t('remote.roomsTitle')}
                   className="min-h-[28px] px-2 py-0.5 rounded-lg text-[11px] font-medium inline-flex items-center gap-1 bg-white dark:bg-zinc-950 text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 hover:border-orange-500 cursor-pointer ml-auto"
                 >
                   <DoorOpen className="w-3 h-3 text-orange-600" />
-                  <span>Pokoje / ESP</span>
+                  <span>{t('remote.roomsBtnStudio')}</span>
                 </button>
               )}
             </div>
@@ -1541,7 +1581,7 @@ export function RemoteView({
                 type="text"
                 value={deviceQuery}
                 onChange={(e) => setDeviceQuery(e.target.value)}
-                placeholder="Szukaj pilota (nazwa, marka, pokój)..."
+                placeholder={t('remote.searchPlaceholder')}
                 className="w-full min-h-[38px] pl-8 pr-3 py-1.5 text-xs border border-zinc-200 dark:border-zinc-700 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:bg-white dark:focus:bg-zinc-950 focus:outline-none focus:border-orange-600"
               />
             </div>
@@ -1561,7 +1601,7 @@ export function RemoteView({
                           type="button"
                           disabled={filteredIdx === 0}
                           onClick={() => onReorderDevices(filteredIdx, filteredIdx - 1)}
-                          aria-label={`Przesuń ${dev.name} wyżej`}
+                          aria-label={t('remote.moveUp', { name: dev.name })}
                           className="p-0.5 text-zinc-400 hover:text-zinc-900 dark:hover:text-white disabled:opacity-25 cursor-pointer"
                         >
                           <ArrowUp className="w-3 h-3" />
@@ -1570,7 +1610,7 @@ export function RemoteView({
                           type="button"
                           disabled={filteredIdx === devices.length - 1}
                           onClick={() => onReorderDevices(filteredIdx, filteredIdx + 1)}
-                          aria-label={`Przesuń ${dev.name} niżej`}
+                          aria-label={t('remote.moveDown', { name: dev.name })}
                           className="p-0.5 text-zinc-400 hover:text-zinc-900 dark:hover:text-white disabled:opacity-25 cursor-pointer"
                         >
                           <ArrowDown className="w-3 h-3" />
@@ -1603,8 +1643,8 @@ export function RemoteView({
                     <button
                       type="button"
                       onClick={() => handleExportOne(dev.id)}
-                      aria-label={`Eksportuj ${dev.name}`}
-                      title={`Eksportuj ${dev.name} (JSON)`}
+                      aria-label={t('remote.exportRemoteAria', { name: dev.name })}
+                      title={t('remote.exportRemoteTitle', { name: dev.name })}
                       className="min-w-[30px] min-h-[40px] flex items-center justify-center text-zinc-400 hover:text-zinc-900 dark:hover:text-white rounded-lg cursor-pointer shrink-0"
                     >
                       <Download className="w-3.5 h-3.5" />
@@ -1615,7 +1655,7 @@ export function RemoteView({
                         onClick={() =>
                           setConfirmDeleteDeviceId((prev) => (prev === dev.id ? null : dev.id))
                         }
-                        aria-label={`Usuń ${dev.name}`}
+                        aria-label={t('remote.deleteRemoteAria', { name: dev.name })}
                         className="min-w-[30px] min-h-[40px] flex items-center justify-center text-zinc-400 hover:text-red-600 rounded-lg cursor-pointer shrink-0"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -1624,7 +1664,9 @@ export function RemoteView({
                   </div>
                   {confirming && (
                     <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-800 text-xs">
-                      <span className="text-red-900 dark:text-red-200 truncate">Usunąć „{dev.name}”?</span>
+                      <span className="text-red-900 dark:text-red-200 truncate">
+                        {t('remote.deleteConfirmShort', { name: dev.name })}
+                      </span>
                       <div className="flex items-center gap-1 shrink-0">
                         <button
                           type="button"
@@ -1634,14 +1676,14 @@ export function RemoteView({
                           }}
                           className="px-2.5 py-0.5 rounded-lg bg-red-600 text-white font-semibold cursor-pointer"
                         >
-                          Tak
+                          {t('app.yes')}
                         </button>
                         <button
                           type="button"
                           onClick={() => setConfirmDeleteDeviceId(null)}
                           className="px-2.5 py-0.5 rounded-lg bg-white dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 cursor-pointer"
                         >
-                          Nie
+                          {t('app.no')}
                         </button>
                       </div>
                     </div>
@@ -1651,7 +1693,7 @@ export function RemoteView({
             })}
             {filteredDevices.length === 0 && (
               <div className="py-4 text-center text-xs text-zinc-500 dark:text-zinc-400">
-                Brak pilotów pasujących do filtra.
+                {t('remote.noMatchingDevices')}
               </div>
             )}
           </div>
@@ -1659,25 +1701,25 @@ export function RemoteView({
 
         <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 space-y-3">
           <h3 className="font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-            Cel transmisji ESP8266
+            {t('remote.txTargetTitle')}
           </h3>
           <div className="text-xs text-zinc-600 dark:text-zinc-400 space-y-1.5">
             <div className="flex justify-between gap-2">
-              <span>Tryb połączenia</span>
+              <span>{t('remote.txMode')}</span>
               <span className="font-medium text-zinc-900 dark:text-zinc-100">
-                {connection.mode === 'hardware' ? 'Sprzętowy HTTP' : 'Podgląd lokalny'}
+                {connection.mode === 'hardware' ? t('remote.txModeHw') : t('remote.txModePreview')}
               </span>
             </div>
             <div className="flex justify-between gap-2">
-              <span>Adres AP</span>
+              <span>{t('remote.txApAddr')}</span>
               <span className="font-mono text-zinc-900 dark:text-zinc-100">{connection.endpointUrl}</span>
             </div>
             <div className="flex justify-between gap-2">
-              <span>Sieć Wi-Fi AP</span>
+              <span>{t('remote.txWifiSsid')}</span>
               <span className="font-mono text-zinc-900 dark:text-zinc-100">{apConfig.apSsid}</span>
             </div>
             <div className="flex justify-between gap-2">
-              <span>Dioda IR TX</span>
+              <span>{t('remote.txIrLed')}</span>
               <span className="font-mono text-zinc-900 dark:text-zinc-100">GPIO{apConfig.irTxPin} · 38 kHz</span>
             </div>
           </div>
@@ -1689,7 +1731,7 @@ export function RemoteView({
               className="w-full min-h-[44px] px-4 py-2 text-xs font-semibold text-white bg-zinc-900 dark:bg-zinc-100 dark:text-zinc-900 hover:bg-zinc-800 dark:hover:bg-white rounded-xl flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
               <Smartphone className="w-4 h-4" />
-              <span>Widok użytkownika (Sam Pilot)</span>
+              <span>{t('remote.switchToPilot')}</span>
             </button>
             <button
               type="button"
@@ -1697,7 +1739,7 @@ export function RemoteView({
               className="w-full min-h-[44px] px-4 py-2 text-xs font-semibold text-zinc-800 dark:text-zinc-200 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 rounded-xl flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
               <Download className="w-4 h-4" />
-              <span>Pobierz pilot offline (HTML)</span>
+              <span>{t('remote.exportOfflineHtmlFull')}</span>
             </button>
           </div>
         </div>
@@ -1711,21 +1753,21 @@ export function RemoteView({
 
         <div className="w-full max-w-[390px] bg-zinc-900 text-zinc-100 rounded-[28px] p-5 sm:p-6 border border-zinc-800 shadow-lg space-y-4">
           {/* Górny pasek z diodą IR, uczeniem IR i edycją układu */}
-          {renderRemoteHeaderAndLearnStrip('Edytuj')}
+          {renderRemoteHeaderAndLearnStrip(t('app.edit'))}
 
           {activeDevice.category === 'ac' && activeDevice.acState && (
             <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-4">
               <div className="flex items-baseline justify-between">
                 <span className="font-mono text-4xl font-semibold text-white tabular-nums">
-                  {activeDevice.acState.power ? `${activeDevice.acState.temp}°C` : 'WYŁ.'}
+                  {activeDevice.acState.power ? `${activeDevice.acState.temp}°C` : t('ac.off')}
                 </span>
                 <span className="text-xs font-medium text-zinc-400">
-                  {activeDevice.acState.mode}
+                  {t(AC_MODE_KEYS[activeDevice.acState.mode])}
                 </span>
               </div>
               <div className="mt-3 pt-3 border-t border-zinc-800 flex items-center justify-between text-xs text-zinc-400">
-                <span>Nawiew: {activeDevice.acState.fan}</span>
-                <span>Żaluzje: {activeDevice.acState.swing ? 'Ruchome' : 'Stałe'}</span>
+                <span>{t('ac.fan')}: {t(AC_FAN_KEYS[activeDevice.acState.fan])}</span>
+                <span>{t('ac.swing')}: {activeDevice.acState.swing ? t('ac.swingOn') : t('ac.swingOff')}</span>
               </div>
             </div>
           )}
@@ -1795,10 +1837,10 @@ export function RemoteView({
           <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 space-y-3">
             <div className="flex items-center gap-2 text-zinc-900 dark:text-zinc-100">
               <Lock className="w-4 h-4 text-amber-500" />
-              <h2 className="font-display text-base font-semibold">Edycja zablokowana</h2>
+              <h2 className="font-display text-base font-semibold">{t('remote.lockedCardTitle')}</h2>
             </div>
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              Aktywny jest tryb domownika — przypadkowe zmiany układu, usuwanie pilotów i uczenie kodów IR są ukryte.
+              {t('remote.lockedCardDesc')}
             </p>
             <button
               type="button"
@@ -1806,14 +1848,14 @@ export function RemoteView({
               className="min-h-[40px] px-4 py-2 text-xs font-semibold text-white bg-zinc-900 dark:bg-orange-600 hover:bg-zinc-800 dark:hover:bg-orange-500 rounded-xl flex items-center gap-1.5 cursor-pointer"
             >
               <Unlock className="w-3.5 h-3.5" />
-              <span>Odblokuj edycję</span>
+              <span>{t('remote.unlockEdit')}</span>
             </button>
           </div>
         ) : (
         <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
             <h2 className="font-display text-base font-semibold text-zinc-900 dark:text-zinc-100">
-              Konfiguracja przycisku
+              {t('remote.cfgTitle')}
             </h2>
             <div className="flex flex-wrap items-center gap-1.5 shrink-0">
               <button
@@ -1821,7 +1863,7 @@ export function RemoteView({
                 onClick={() => {
                   const sp: RemoteButton = {
                     id: `spc-${Date.now()}`,
-                    label: 'Puste pole',
+                    label: t('grid.spacerLabel'),
                     role: 'spacer',
                     width: 'third',
                     height: 'normal',
@@ -1832,14 +1874,14 @@ export function RemoteView({
                 }}
                 className="min-h-[38px] px-2.5 py-1.5 text-xs font-medium text-zinc-700 bg-zinc-100 hover:bg-zinc-200 rounded-lg whitespace-nowrap cursor-pointer"
               >
-                + Puste pole
+                {t('remote.cfgAddSpacer')}
               </button>
               <button
                 type="button"
                 onClick={() => {
                   const dualBtn: RemoteButton = {
                     id: `dual-${Date.now()}`,
-                    label: 'Kanał',
+                    label: t('grid.dualDefaultLabel'),
                     role: 'dual',
                     width: 'half',
                     height: 'tall',
@@ -1854,14 +1896,14 @@ export function RemoteView({
                 }}
                 className="min-h-[38px] px-2.5 py-1.5 text-xs font-medium text-zinc-700 bg-zinc-100 hover:bg-zinc-200 rounded-lg whitespace-nowrap cursor-pointer"
               >
-                + Podwójny
+                {t('remote.cfgAddDual')}
               </button>
               <button
                 type="button"
                 onClick={() => setShowAddButton((v) => !v)}
                 className="min-h-[38px] px-3 py-1.5 text-xs font-semibold text-zinc-800 bg-zinc-100 hover:bg-zinc-200 rounded-lg whitespace-nowrap cursor-pointer"
               >
-                {showAddButton ? 'Anuluj' : 'Dodaj przycisk'}
+                {showAddButton ? t('app.cancel') : t('remote.cfgAddBtn')}
               </button>
             </div>
           </div>
@@ -1871,7 +1913,7 @@ export function RemoteView({
               <input
                 type="text"
                 required
-                placeholder="Nazwa przycisku (np. Netflix)"
+                placeholder={t('remote.cfgBtnNamePlaceholder')}
                 value={newBtnLabel}
                 onChange={(e) => setNewBtnLabel(e.target.value)}
                 className="w-full min-h-[44px] px-3 py-2 text-sm border border-zinc-300 rounded-xl focus:outline-none focus:border-orange-600"
@@ -1898,7 +1940,7 @@ export function RemoteView({
               </div>
               <div className="flex items-center gap-2">
                 <label htmlFor="new-btn-bits" className="text-xs text-zinc-600 whitespace-nowrap">
-                  Bity:
+                  {t('remote.cfgBits')}:
                 </label>
                 <input
                   id="new-btn-bits"
@@ -1913,7 +1955,7 @@ export function RemoteView({
                   type="submit"
                   className="flex-1 min-h-[44px] py-2 text-sm font-semibold text-white bg-orange-600 hover:bg-orange-700 rounded-xl cursor-pointer"
                 >
-                  Zapisz przycisk
+                  {t('remote.cfgSaveBtn')}
                 </button>
               </div>
             </form>
@@ -1923,7 +1965,7 @@ export function RemoteView({
             <div className="space-y-3.5">
               <div>
                 <label className="block text-xs font-medium text-zinc-600 mb-1">
-                  Wybierz przycisk do edycji
+                  {t('remote.cfgSelectBtn')}
                 </label>
                 <select
                   value={selectedButton.id}
@@ -1933,7 +1975,7 @@ export function RemoteView({
                   {activeDevice.buttons.map((b, idx) => (
                     <option key={b.id} value={b.id}>
                       {b.role === 'spacer'
-                        ? `#${idx + 1} Puste pole (odstęp)`
+                        ? t('remote.cfgSpacerOption', { index: idx + 1 })
                         : b.role === 'dual'
                           ? `${b.label} (${b.primaryLabel || '+'} / ${b.secondaryLabel || '-'})`
                           : `${b.label} (${b.signal.protocol} · ${b.signal.code})`}
@@ -1947,7 +1989,7 @@ export function RemoteView({
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <label className="block text-xs font-medium text-zinc-600 mb-1">
-                        Etykieta główna
+                        {t('remote.cfgMainLabel')}
                       </label>
                       <input
                         type="text"
@@ -1963,7 +2005,7 @@ export function RemoteView({
                     </div>
                     <div>
                       <label className="block text-xs font-medium text-zinc-600 mb-1">
-                        Układ podwójnego
+                        {t('remote.cfgDualLayout')}
                       </label>
                       <select
                         value={selectedButton.dualOrientation ?? 'vertical'}
@@ -1975,8 +2017,8 @@ export function RemoteView({
                         }
                         className="w-full min-h-[44px] px-3 py-2 text-sm border border-zinc-300 rounded-xl bg-white focus:outline-none focus:border-orange-600"
                       >
-                        <option value="vertical">Pionowy (góra / dół)</option>
-                        <option value="horizontal">Poziomy (lewo / prawo)</option>
+                        <option value="vertical">{t('remote.cfgDualVertical')}</option>
+                        <option value="horizontal">{t('remote.cfgDualHorizontal')}</option>
                       </select>
                     </div>
                   </div>
@@ -1984,7 +2026,7 @@ export function RemoteView({
                   {/* Przycisk 1 */}
                   <div className="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200 space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-zinc-900">Przycisk 1</span>
+                      <span className="text-xs font-semibold text-zinc-900">{t('remote.cfgButtonN', { n: 1 })}</span>
                       <button
                         type="button"
                         onClick={() =>
@@ -1999,13 +2041,13 @@ export function RemoteView({
                         }
                         className="min-h-[32px] px-3 py-1 text-xs font-semibold text-white bg-zinc-900 hover:bg-zinc-800 rounded-lg cursor-pointer"
                       >
-                        Testuj 1
+                        {t('remote.cfgTestN', { n: 1 })}
                       </button>
                     </div>
                     <div className="grid grid-cols-2 gap-2.5">
                       <div>
                         <label className="block text-[11px] font-medium text-zinc-600 mb-1">
-                          Symbol / napis
+                          {t('remote.cfgSymbol')}
                         </label>
                         <input
                           type="text"
@@ -2021,7 +2063,7 @@ export function RemoteView({
                       </div>
                       <div>
                         <label className="block text-[11px] font-medium text-zinc-600 mb-1">
-                          Protokół
+                          {t('remote.cfgProtocol')}
                         </label>
                         <select
                           value={selectedButton.signal.protocol}
@@ -2047,7 +2089,7 @@ export function RemoteView({
                     <div className="grid grid-cols-3 gap-2.5">
                       <div className="col-span-2">
                         <label className="block text-[11px] font-medium text-zinc-600 mb-1">
-                          Kod HEX 1
+                          {t('remote.cfgHexCodeN', { n: 1 })}
                         </label>
                         <input
                           type="text"
@@ -2063,7 +2105,7 @@ export function RemoteView({
                       </div>
                       <div>
                         <label className="block text-[11px] font-medium text-zinc-600 mb-1">
-                          Bity
+                          {t('remote.cfgBits')}
                         </label>
                         <input
                           type="number"
@@ -2095,7 +2137,7 @@ export function RemoteView({
                     return (
                       <div className="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200 space-y-2.5">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-semibold text-zinc-900">Przycisk 2</span>
+                          <span className="text-xs font-semibold text-zinc-900">{t('remote.cfgButtonN', { n: 2 })}</span>
                           <button
                             type="button"
                             onClick={() =>
@@ -2111,13 +2153,13 @@ export function RemoteView({
                             }
                             className="min-h-[32px] px-3 py-1 text-xs font-semibold text-white bg-zinc-900 hover:bg-zinc-800 rounded-lg cursor-pointer"
                           >
-                            Testuj 2
+                            {t('remote.cfgTestN', { n: 2 })}
                           </button>
                         </div>
                         <div className="grid grid-cols-2 gap-2.5">
                           <div>
                             <label className="block text-[11px] font-medium text-zinc-600 mb-1">
-                              Symbol / napis
+                              {t('remote.cfgSymbol')}
                             </label>
                             <input
                               type="text"
@@ -2134,7 +2176,7 @@ export function RemoteView({
                           </div>
                           <div>
                             <label className="block text-[11px] font-medium text-zinc-600 mb-1">
-                              Protokół
+                              {t('remote.cfgProtocol')}
                             </label>
                             <select
                               value={secSignal.protocol}
@@ -2160,7 +2202,7 @@ export function RemoteView({
                         <div className="grid grid-cols-3 gap-2.5">
                           <div className="col-span-2">
                             <label className="block text-[11px] font-medium text-zinc-600 mb-1">
-                              Kod HEX 2
+                              {t('remote.cfgHexCodeN', { n: 2 })}
                             </label>
                             <input
                               type="text"
@@ -2176,7 +2218,7 @@ export function RemoteView({
                           </div>
                           <div>
                             <label className="block text-[11px] font-medium text-zinc-600 mb-1">
-                              Bity
+                              {t('remote.cfgBits')}
                             </label>
                             <input
                               type="number"
@@ -2204,7 +2246,7 @@ export function RemoteView({
                 <>
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-medium text-zinc-600 mb-1">Etykieta</label>
+                      <label className="block text-xs font-medium text-zinc-600 mb-1">{t('remote.cfgLabel')}</label>
                       <input
                         type="text"
                         value={selectedButton.label}
@@ -2218,7 +2260,7 @@ export function RemoteView({
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-zinc-600 mb-1">Protokół</label>
+                      <label className="block text-xs font-medium text-zinc-600 mb-1">{t('remote.cfgProtocol')}</label>
                       <select
                         value={selectedButton.signal.protocol}
                         onChange={(e) =>
@@ -2243,7 +2285,7 @@ export function RemoteView({
 
                   <div className="grid grid-cols-3 gap-3">
                     <div className="col-span-2">
-                      <label className="block text-xs font-medium text-zinc-600 mb-1">Kod HEX</label>
+                      <label className="block text-xs font-medium text-zinc-600 mb-1">{t('remote.cfgHexCode')}</label>
                       <input
                         type="text"
                         value={selectedButton.signal.code}
@@ -2257,7 +2299,7 @@ export function RemoteView({
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-zinc-600 mb-1">Bity</label>
+                      <label className="block text-xs font-medium text-zinc-600 mb-1">{t('remote.cfgBits')}</label>
                       <input
                         type="number"
                         min={8}
@@ -2279,13 +2321,13 @@ export function RemoteView({
                 </>
               ) : (
                 <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 text-xs text-zinc-600">
-                  Puste pole służy jako niewidoczny odstęp w siatce przycisków. Możesz zmienić jego szerokość i wysokość lub zamienić miejscem w trybie edycji.
+                  {t('remote.cfgSpacerHint')}
                 </div>
               )}
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-zinc-600 mb-1">Szerokość</label>
+                  <label className="block text-xs font-medium text-zinc-600 mb-1">{t('remote.cfgWidth')}</label>
                   <select
                     value={selectedButton.width ?? 'third'}
                     onChange={(e) =>
@@ -2296,15 +2338,15 @@ export function RemoteView({
                     }
                     className="w-full min-h-[44px] px-3 py-2 text-sm border border-zinc-300 rounded-xl bg-white focus:outline-none focus:border-orange-600"
                   >
-                    <option value="quarter">1/4 szerokości</option>
-                    <option value="third">1/3 szerokości</option>
-                    <option value="half">1/2 szerokości</option>
-                    <option value="two_thirds">2/3 szerokości</option>
-                    <option value="full">Pełna szerokość</option>
+                    <option value="quarter">{t('remote.cfgWidthQuarter')}</option>
+                    <option value="third">{t('remote.cfgWidthThird')}</option>
+                    <option value="half">{t('remote.cfgWidthHalf')}</option>
+                    <option value="two_thirds">{t('remote.cfgWidthTwoThirds')}</option>
+                    <option value="full">{t('remote.cfgWidthFull')}</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-zinc-600 mb-1">Wysokość</label>
+                  <label className="block text-xs font-medium text-zinc-600 mb-1">{t('remote.cfgHeight')}</label>
                   <select
                     value={
                       selectedButton.role !== 'dual' && selectedButton.height === 'double'
@@ -2319,11 +2361,11 @@ export function RemoteView({
                     }
                     className="w-full min-h-[44px] px-3 py-2 text-sm border border-zinc-300 rounded-xl bg-white focus:outline-none focus:border-orange-600"
                   >
-                    <option value="compact">Mały (44px)</option>
-                    <option value="normal">Średni (56px)</option>
-                    <option value="tall">Duży (70px)</option>
+                    <option value="compact">{t('remote.cfgHeightCompact')}</option>
+                    <option value="normal">{t('remote.cfgHeightNormal')}</option>
+                    <option value="tall">{t('remote.cfgHeightTall')}</option>
                     {selectedButton.role === 'dual' && (
-                      <option value="double">Podwójny (2×)</option>
+                      <option value="double">{t('remote.cfgHeightDouble')}</option>
                     )}
                   </select>
                 </div>
@@ -2336,14 +2378,14 @@ export function RemoteView({
                     onClick={() => triggerSend(selectedButton)}
                     className="flex-1 min-h-[44px] px-4 py-2 text-sm font-semibold text-white bg-zinc-900 hover:bg-zinc-800 rounded-xl cursor-pointer"
                   >
-                    Wyślij testowy sygnał
+                    {t('remote.cfgSendTest')}
                   </button>
                 )}
                 {activeDevice.buttons.length > 1 && (
                   <button
                     type="button"
                     onClick={() => onDeleteButton(activeDevice.id, selectedButton.id)}
-                    aria-label="Usuń przycisk"
+                    aria-label={t('remote.cfgDeleteAria')}
                     className={`${
                       selectedButton.role === 'spacer' || selectedButton.role === 'dual'
                         ? 'flex-1 gap-2'
@@ -2351,14 +2393,14 @@ export function RemoteView({
                     } min-h-[44px] flex items-center justify-center text-red-600 bg-red-50 hover:bg-red-100 rounded-xl text-xs font-semibold cursor-pointer`}
                   >
                     <Trash2 className="w-4 h-4" />
-                    {selectedButton.role === 'spacer' && <span>Usuń puste pole</span>}
-                    {selectedButton.role === 'dual' && <span>Usuń przycisk podwójny</span>}
+                    {selectedButton.role === 'spacer' && <span>{t('remote.cfgDeleteSpacer')}</span>}
+                    {selectedButton.role === 'dual' && <span>{t('remote.cfgDeleteDual')}</span>}
                   </button>
                 )}
               </div>
             </div>
           ) : (
-            <p className="text-sm text-zinc-500">Wybierz lub dodaj przycisk.</p>
+            <p className="text-sm text-zinc-500">{t('remote.cfgEmpty')}</p>
           )}
         </div>
         )}
@@ -2366,7 +2408,7 @@ export function RemoteView({
         <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5">
           <div className="flex items-center justify-between gap-2 mb-3">
             <h3 className="font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-              Historia transmisji IR
+              {t('remote.logsTitle')}
             </h3>
             {logs.length > 0 && (
               <button
@@ -2374,14 +2416,14 @@ export function RemoteView({
                 onClick={onClearLogs}
                 className="text-xs font-medium text-zinc-500 hover:text-zinc-900 cursor-pointer"
               >
-                Wyczyść
+                {t('remote.logsClear')}
               </button>
             )}
           </div>
 
           {logs.length === 0 ? (
             <p className="text-xs text-zinc-500 py-4">
-              Naciśnij dowolny przycisk na pilocie, aby wysłać ramkę IR i zobaczyć szczegóły transmisji.
+              {t('remote.logsEmpty')}
             </p>
           ) : (
             <div className="divide-y divide-zinc-100 max-h-[260px] overflow-y-auto">
@@ -2400,7 +2442,7 @@ export function RemoteView({
                       {entry.signal.protocol} · {entry.signal.code}
                     </span>
                     <span className={entry.ok ? 'text-emerald-700' : 'text-red-600'}>
-                      {entry.ok ? 'OK' : 'Błąd'}
+                      {entry.ok ? t('remote.logsOk') : t('remote.logsErr')}
                     </span>
                   </div>
                   <div className="text-[11px] text-zinc-500">{entry.note}</div>

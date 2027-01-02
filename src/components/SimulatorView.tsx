@@ -15,6 +15,22 @@ import {
   TransmissionEntry,
 } from '../types/ir';
 import { RemoteButtonGrid } from './RemoteButtonGrid';
+import { TranslationKey, useI18n } from '../i18n';
+
+const AC_MODE_KEYS: Record<NonNullable<RemoteDevice['acState']>['mode'], TranslationKey> = {
+  Chłodzenie: 'ac.mode.cool',
+  Grzanie: 'ac.mode.heat',
+  Osuszanie: 'ac.mode.dry',
+  Wentylator: 'ac.mode.fan',
+  Auto: 'ac.mode.auto',
+};
+
+const AC_FAN_KEYS: Record<NonNullable<RemoteDevice['acState']>['fan'], TranslationKey> = {
+  Auto: 'ac.fan.auto',
+  Niski: 'ac.fan.low',
+  Średni: 'ac.fan.medium',
+  Wysoki: 'ac.fan.high',
+};
 
 interface SimulatorViewProps {
   devices: RemoteDevice[];
@@ -50,6 +66,7 @@ export function SimulatorView({
   connection,
   logs,
 }: SimulatorViewProps) {
+  const { t } = useI18n();
   const [stage, setStage] = useState<SimStage>('app');
   const [maskShape, setMaskShape] = useState<SimMaskShape>('squircle');
   const [displayMode, setDisplayMode] = useState<SimDisplayMode>('standalone');
@@ -170,8 +187,8 @@ export function SimulatorView({
                   <div className="font-display text-3xl font-semibold tabular-nums">21:34</div>
                   <div className="text-xs text-zinc-400 mt-1">
                     {networkMode === 'ap_offline'
-                      ? `Wi-Fi: ${apConfig.apSsid} (Brak internetu)`
-                      : 'Wi-Fi: Domowe (Połączono)'}
+                      ? t('sim.wifiOffline', { ssid: apConfig.apSsid })
+                      : t('sim.wifiOnline')}
                   </div>
                 </div>
 
@@ -183,15 +200,15 @@ export function SimulatorView({
                   >
                     <img
                       src="/pwa-maskable-512x512.png"
-                      alt="Ikona aplikacji IR Studio"
+                      alt={t('sim.iconAlt')}
                       className={`w-14 h-14 object-cover shadow-md transition-transform group-hover:scale-105 group-active:scale-95 ${maskRadiusClass}`}
                     />
                     <span className="text-[11px] font-medium text-zinc-100 whitespace-nowrap">
-                      IR Studio
+                      {t('app.brandStudio')}
                     </span>
                   </button>
 
-                  {['Ustawienia', 'Wi-Fi', 'Chrome'].map((appName) => (
+                  {[t('sim.homeSettings'), t('sim.homeWifi'), t('sim.homeChrome')].map((appName) => (
                     <div key={appName} className="flex flex-col items-center gap-2 opacity-40">
                       <div className={`w-14 h-14 bg-zinc-700 ${maskRadiusClass}`} />
                       <span className="text-[11px] text-zinc-300">{appName}</span>
@@ -200,7 +217,8 @@ export function SimulatorView({
                 </div>
 
                 <div className="text-center text-[11px] text-zinc-400 pb-2">
-                  Dotknij ikonę <strong>IR Studio</strong>, aby uruchomić PWA
+                  {t('sim.tapHintPrefix')} <strong>{t('app.brandStudio')}</strong>
+                  {t('sim.tapHintSuffix')}
                 </div>
               </div>
             )}
@@ -238,7 +256,7 @@ export function SimulatorView({
                       ) : (
                         <Pencil className="w-3 h-3" />
                       )}
-                      <span>{editMode ? 'Gotowe' : 'Edytuj'}</span>
+                      <span>{editMode ? t('app.done') : t('app.edit')}</span>
                     </button>
                     <span
                       className={`w-2.5 h-2.5 rounded-full transition-colors ${
@@ -253,7 +271,7 @@ export function SimulatorView({
                   <div className="bg-zinc-900 text-zinc-100 px-3.5 py-1.5 text-[11px] flex items-center gap-2 shrink-0">
                     <WifiOff className="w-3.5 h-3.5 text-orange-400 shrink-0" />
                     <span className="truncate">
-                      Tryb offline PWA · AP: {apConfig.apSsid}
+                      {t('sim.offlineBanner', { ssid: apConfig.apSsid })}
                     </span>
                   </div>
                 )}
@@ -288,10 +306,10 @@ export function SimulatorView({
                     {activeDevice.category === 'ac' && activeDevice.acState && (
                       <div className="bg-zinc-950 rounded-2xl p-3 border border-zinc-800 flex items-baseline justify-between">
                         <span className="font-mono text-2xl font-semibold tabular-nums">
-                          {activeDevice.acState.power ? `${activeDevice.acState.temp}°C` : 'WYŁ.'}
+                          {activeDevice.acState.power ? `${activeDevice.acState.temp}°C` : t('ac.off')}
                         </span>
                         <span className="text-[11px] text-zinc-400">
-                          {activeDevice.acState.mode} · {activeDevice.acState.fan}
+                          {t(AC_MODE_KEYS[activeDevice.acState.mode])} · {t(AC_FAN_KEYS[activeDevice.acState.fan])}
                         </span>
                       </div>
                     )}
@@ -325,7 +343,7 @@ export function SimulatorView({
                   <button
                     type="button"
                     onClick={() => setStage('home')}
-                    aria-label="Wróć na ekran główny Androida"
+                    aria-label={t('sim.homeGestureAria')}
                     className="w-24 h-1 rounded-full bg-zinc-400 hover:bg-zinc-600 cursor-pointer"
                   />
                 </div>
@@ -341,10 +359,10 @@ export function SimulatorView({
           <div className="pb-4 border-b border-zinc-100 flex items-start justify-between gap-3">
             <div>
               <h1 className="font-display text-xl font-semibold text-zinc-900">
-                Symulator aplikacji PWA na Androida
+                {t('sim.title')}
               </h1>
               <p className="text-sm text-zinc-500 mt-1">
-                Przetestuj ekran główny z ikoną, uruchamianie bez paska przeglądarki (Standalone), tryb offline oraz bezpośrednią edycję układu i rozmiaru przycisków w PWA.
+                {t('sim.subtitle')}
               </p>
             </div>
             <Smartphone className="w-5 h-5 text-zinc-400 shrink-0 mt-1" />
@@ -353,7 +371,7 @@ export function SimulatorView({
           <div className="space-y-4">
             <div>
               <span className="block text-xs font-medium text-zinc-600 mb-2">
-                Ekran w symulatorze
+                {t('sim.stageLabel')}
               </span>
               <div className="grid grid-cols-3 gap-1.5 p-1 bg-zinc-100 rounded-xl">
                 <button
@@ -363,7 +381,7 @@ export function SimulatorView({
                     stage === 'home' ? 'bg-white text-zinc-900 shadow-xs' : 'text-zinc-600'
                   }`}
                 >
-                  Ekran główny
+                  {t('sim.stageHome')}
                 </button>
                 <button
                   type="button"
@@ -373,7 +391,7 @@ export function SimulatorView({
                   }`}
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Uruchom PWA</span>
+                  <span>{t('sim.stageLaunch')}</span>
                 </button>
                 <button
                   type="button"
@@ -382,7 +400,7 @@ export function SimulatorView({
                     stage === 'app' ? 'bg-white text-zinc-900 shadow-xs' : 'text-zinc-600'
                   }`}
                 >
-                  Pilot aktywny
+                  {t('sim.stageApp')}
                 </button>
               </div>
             </div>
@@ -390,7 +408,7 @@ export function SimulatorView({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <span className="block text-xs font-medium text-zinc-600 mb-2">
-                  Tryb okna
+                  {t('sim.windowModeLabel')}
                 </span>
                 <div className="grid grid-cols-2 gap-1 p-1 bg-zinc-100 rounded-xl">
                   <button
@@ -402,7 +420,7 @@ export function SimulatorView({
                         : 'text-zinc-600'
                     }`}
                   >
-                    Standalone (PWA)
+                    {t('sim.modeStandalone')}
                   </button>
                   <button
                     type="button"
@@ -413,14 +431,14 @@ export function SimulatorView({
                         : 'text-zinc-600'
                     }`}
                   >
-                    Przeglądarka
+                    {t('sim.modeBrowser')}
                   </button>
                 </div>
               </div>
 
               <div>
                 <span className="block text-xs font-medium text-zinc-600 mb-2">
-                  Rozmiar ekranu
+                  {t('sim.screenSizeLabel')}
                 </span>
                 <div className="grid grid-cols-2 gap-1 p-1 bg-zinc-100 rounded-xl">
                   <button
@@ -432,7 +450,7 @@ export function SimulatorView({
                         : 'text-zinc-600'
                     }`}
                   >
-                    Mały (334px)
+                    {t('sim.sizeCompact')}
                   </button>
                   <button
                     type="button"
@@ -443,7 +461,7 @@ export function SimulatorView({
                         : 'text-zinc-600'
                     }`}
                   >
-                    Standard (374px)
+                    {t('sim.sizeStandard')}
                   </button>
                 </div>
               </div>
@@ -452,7 +470,7 @@ export function SimulatorView({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <span className="block text-xs font-medium text-zinc-600 mb-2">
-                  Symulacja sieci na telefonie
+                  {t('sim.networkLabel')}
                 </span>
                 <div className="grid grid-cols-2 gap-1 p-1 bg-zinc-100 rounded-xl">
                   <button
@@ -464,7 +482,7 @@ export function SimulatorView({
                         : 'text-zinc-600'
                     }`}
                   >
-                    AP ESP (Offline)
+                    {t('sim.netOffline')}
                   </button>
                   <button
                     type="button"
@@ -475,21 +493,21 @@ export function SimulatorView({
                         : 'text-zinc-600'
                     }`}
                   >
-                    Online (Wi-Fi)
+                    {t('sim.netOnline')}
                   </button>
                 </div>
               </div>
 
               <div>
                 <span className="block text-xs font-medium text-zinc-600 mb-2">
-                  Kształt ikony maskowalnej
+                  {t('sim.maskShapeLabel')}
                 </span>
                 <div className="grid grid-cols-3 gap-1 p-1 bg-zinc-100 rounded-xl">
                   {(
                     [
-                      ['squircle', 'Kwadrat'],
-                      ['circle', 'Koło'],
-                      ['teardrop', 'Kropla'],
+                      ['squircle', t('sim.shapeSquircle')],
+                      ['circle', t('sim.shapeCircle')],
+                      ['teardrop', t('sim.shapeTeardrop')],
                     ] as const
                   ).map(([id, label]) => (
                     <button
@@ -514,24 +532,24 @@ export function SimulatorView({
 
         <div className="bg-white border border-zinc-200 rounded-2xl p-6 space-y-4">
           <h2 className="font-display text-base font-semibold text-zinc-900">
-            Parametry manifestu Web App (PWA)
+            {t('sim.manifestTitle')}
           </h2>
           <div className="divide-y divide-zinc-100 text-xs">
             <div className="py-2.5 flex justify-between gap-2">
-              <span className="text-zinc-500">Nazwa skrócona (ikona)</span>
-              <span className="font-mono font-medium text-zinc-900">IR Studio</span>
+              <span className="text-zinc-500">{t('sim.manifestShortName')}</span>
+              <span className="font-mono font-medium text-zinc-900">{t('app.brandStudio')}</span>
             </div>
             <div className="py-2.5 flex justify-between gap-2">
-              <span className="text-zinc-500">Tryb wyświetlania</span>
+              <span className="text-zinc-500">{t('sim.manifestDisplay')}</span>
               <span className="font-mono text-zinc-900">standalone</span>
             </div>
             <div className="py-2.5 flex justify-between gap-2">
-              <span className="text-zinc-500">Ikony Android / iOS</span>
+              <span className="text-zinc-500">{t('sim.manifestIcons')}</span>
               <span className="font-mono text-zinc-900">192px · 512px · maskable · 180px</span>
             </div>
             <div className="py-2.5 flex justify-between gap-2">
-              <span className="text-zinc-500">Edycja układu przycisków</span>
-              <span className="font-medium text-zinc-900">Przeciągnij lub strzałki ← → · 4 szerokości · 3 wysokości</span>
+              <span className="text-zinc-500">{t('sim.manifestLayoutEdit')}</span>
+              <span className="font-medium text-zinc-900">{t('sim.manifestLayoutEditVal')}</span>
             </div>
           </div>
         </div>

@@ -28,7 +28,506 @@ export function sanitizeMdnsHostname(raw?: string): string {
   return base || 'ir-pilot';
 }
 
-export function generateEsp8266Firmware(config: APConfig): string {
+export type FirmwareLang = 'pl' | 'en' | 'de' | 'fr' | 'uk';
+
+interface FirmwareText {
+  headerTitle: string;
+  headerAuto: string;
+  wifiModeLabel: string;
+  modeApSta: string;
+  modeApOnly: string;
+  reqLibs: string;
+  orWord: string;
+  hwDefaults: string;
+  fallbackComment: string;
+  panelTitle: string;
+  panelDesc: string;
+  panelLoadingNet: string;
+  panelSsidLabel: string;
+  panelPassLabel: string;
+  panelChLabel: string;
+  panelSaveBtn: string;
+  panelTestBtn: string;
+  panelOtaLink: string;
+  panelTestOk: string;
+  panelTestErr: string;
+  panelSaveOk: string;
+  panelSaveErr: string;
+  stConnected: string;
+  stNoSsid: string;
+  stWrongPass: string;
+  stFailed: string;
+  stLost: string;
+  stDisconnected: string;
+  stIdle: string;
+  stCodePrefix: string;
+  staConnectedBanner: string;
+  mask: string;
+  gateway: string;
+  signal: string;
+  remoteLabel: string;
+  modeLabel: string;
+  errorWord: string;
+  hiddenWord: string;
+  passLabel: string;
+  passWpa2: string;
+  passOpen: string;
+  channelLabel: string;
+  onWord: string;
+  offWord: string;
+  staNoSsid: string;
+  staConnecting: string;
+  approx15s: string;
+  staFailed: string;
+  staApStill: string;
+  staRetryBg: string;
+  txUniversalComment: string;
+  txFallbackComment: string;
+  errNoJson: string;
+  errBadJson: string;
+  errUnsupported: string;
+  errUnsupportedLog: string;
+  txSentLog: string;
+  errNoData: string;
+  timerCanceled: string;
+  errTimerRange: string;
+  timerSetLog: string;
+  errBadMacro: string;
+  errEmptyMacro: string;
+  rawInjectComment: string;
+  errJsonShort: string;
+  cfgSavedLog: string;
+  bootTitle: string;
+  carrierLabel: string;
+  corsComment: string;
+  captiveComment: string;
+  mdnsAddr: string;
+  mdnsFail: string;
+  otaLine: string;
+  httpStarted: string;
+  httpEndpoints: string;
+  timerExecuted: string;
+  staDetectComment: string;
+  staJoined: string;
+  staLost: string;
+  irCaptured: string;
+}
+
+const FW_TEXT: Record<FirmwareLang, FirmwareText> = {
+  pl: {
+    headerTitle: 'IR Studio — Firmware ESP8266 (Tryb Access Point + API REST + Captive Portal)',
+    headerAuto: 'Wygenerowano automatycznie dla konfiguracji:',
+    wifiModeLabel: 'Tryb Wi-Fi:',
+    modeApSta: 'WIFI_AP_STA (AP + Domowe Wi-Fi)',
+    modeApOnly: 'WIFI_AP (Samodzielny Punkt Dostępowy)',
+    reqLibs: 'Wymagane biblioteki (Arduino Library Manager):',
+    orWord: 'lub',
+    hwDefaults: 'Domyślne ustawienia sprzętowe',
+    fallbackComment: 'Prosty panel awaryjny serwowany prosto z ESP8266',
+    panelTitle: 'ESP8266 Pilot IR — Tryb AP',
+    panelDesc: 'Moduł działa jako punkt dostępowy. Użyj aplikacji IR Studio lub zapisz nową konfigurację AP poniżej.',
+    panelLoadingNet: 'Odczyt informacji sieciowych...',
+    panelSsidLabel: 'Nazwa sieci AP (SSID)',
+    panelPassLabel: 'Hasło AP (min. 8 znaków lub puste = otwarta)',
+    panelChLabel: 'Kanał Wi-Fi (1-13)',
+    panelSaveBtn: 'Zapisz konfigurację AP i zrestartuj',
+    panelTestBtn: 'Wyślij testowy sygnał NEC (Power)',
+    panelOtaLink: 'Aktualizacja firmware przez Wi-Fi (OTA)',
+    panelTestOk: 'Wysłano testowy sygnał IR!',
+    panelTestErr: 'Błąd wysyłania',
+    panelSaveOk: 'Zapisano! Połącz się ponownie z siecią AP.',
+    panelSaveErr: 'Błąd zapisu',
+    stConnected: 'Polaczono',
+    stNoSsid: 'Nie znaleziono sieci (sprawdz SSID i czy to 2.4 GHz)',
+    stWrongPass: 'Bledne haslo Wi-Fi',
+    stFailed: 'Polaczenie odrzucone',
+    stLost: 'Utracono polaczenie',
+    stDisconnected: 'Rozlaczono',
+    stIdle: 'Oczekiwanie (idle)',
+    stCodePrefix: 'Kod statusu: ',
+    staConnectedBanner: 'POLACZONO',
+    mask: 'Maska:',
+    gateway: 'Brama:',
+    signal: 'Sygnal:',
+    remoteLabel: 'Pilot:',
+    modeLabel: 'Tryb:',
+    errorWord: 'BLAD',
+    hiddenWord: 'ukryta',
+    passLabel: 'Haslo:',
+    passWpa2: 'WPA2 (min. 8 znakow)',
+    passOpen: 'Brak (siec otwarta)',
+    channelLabel: 'Kanal:',
+    onWord: 'WL',
+    offWord: 'WYL',
+    staNoSsid: 'Brak ustawionego SSID domowego Wi-Fi.',
+    staConnecting: 'Laczenie z siecia ',
+    approx15s: 'ok. 15 s',
+    staFailed: 'Nie udalo sie polaczyc: ',
+    staApStill: 'Tryb AP nadal dziala pod: http://',
+    staRetryBg: 'Modul bedzie probowal polaczyc sie w tle...',
+    txUniversalComment: 'Uniwersalne nadawanie każdego rozpoznanego protokołu <= 64 bit',
+    txFallbackComment: 'Fallback: RAW, nieznane protokoły lub długie ramki klimatyzacji (>64 bit)',
+    errNoJson: 'Brak danych JSON',
+    errBadJson: 'Nieprawidłowy JSON',
+    errUnsupported: 'Nieobslugiwany protokol lub brak danych RAW',
+    errUnsupportedLog: 'Nieobslugiwany sygnal (brak RAW lub nieznany protokol): ',
+    txSentLog: 'Wyslano: ',
+    errNoData: 'Brak danych',
+    timerCanceled: 'Anulowano timer uspienia',
+    errTimerRange: 'Zakres czasu: 5s - 24h',
+    timerSetLog: 'Ustawiono na ',
+    errBadMacro: 'Nieprawidlowe makro',
+    errEmptyMacro: 'Puste makro',
+    rawInjectComment: 'Wstrzykujemy tablicę raw bezpośrednio',
+    errJsonShort: 'Błąd JSON',
+    cfgSavedLog: 'Zapisano nowa konfiguracje Wi-Fi/AP. Restart ESP8266...',
+    bootTitle: 'IR Studio — ESP8266 Pilot IR',
+    carrierLabel: 'Nosna:  ',
+    corsComment: 'Obsługa CORS preflight (OPTIONS)',
+    captiveComment: 'Captive Portal — przekierowanie nieznanych adresów na panel',
+    mdnsAddr: 'Adres:',
+    mdnsFail: 'Blad startu mDNS',
+    otaLine: 'Aktualizacja HTTP: /update | ArduinoOTA: ',
+    httpStarted: 'Serwer uruchomiony na porcie 80',
+    httpEndpoints: 'Endpointy:',
+    timerExecuted: 'Wykonano: ',
+    staDetectComment: 'Wykrycie pozniejszego polaczenia lub rozlaczenia z routerem (STA)',
+    staJoined: 'Polaczono z routerem!',
+    staLost: 'Utracono polaczenie: ',
+    irCaptured: 'Przechwycono: ',
+  },
+  en: {
+    headerTitle: 'IR Studio — ESP8266 Firmware (Access Point + REST API + Captive Portal)',
+    headerAuto: 'Auto-generated for configuration:',
+    wifiModeLabel: 'Wi-Fi Mode:',
+    modeApSta: 'WIFI_AP_STA (AP + Home Wi-Fi)',
+    modeApOnly: 'WIFI_AP (Standalone Access Point)',
+    reqLibs: 'Required libraries (Arduino Library Manager):',
+    orWord: 'or',
+    hwDefaults: 'Default hardware settings',
+    fallbackComment: 'Simple fallback panel served directly from ESP8266',
+    panelTitle: 'ESP8266 IR Remote — AP Mode',
+    panelDesc: 'The module is running as an access point. Use the IR Studio app or save a new AP configuration below.',
+    panelLoadingNet: 'Loading network info...',
+    panelSsidLabel: 'AP network name (SSID)',
+    panelPassLabel: 'AP password (min. 8 chars or empty = open)',
+    panelChLabel: 'Wi-Fi channel (1-13)',
+    panelSaveBtn: 'Save AP config and reboot',
+    panelTestBtn: 'Send test NEC signal (Power)',
+    panelOtaLink: 'Firmware update over Wi-Fi (OTA)',
+    panelTestOk: 'Test IR signal sent!',
+    panelTestErr: 'Send error',
+    panelSaveOk: 'Saved! Reconnect to the AP network.',
+    panelSaveErr: 'Save error',
+    stConnected: 'Connected',
+    stNoSsid: 'Network not found (check SSID and 2.4 GHz band)',
+    stWrongPass: 'Wrong Wi-Fi password',
+    stFailed: 'Connection rejected',
+    stLost: 'Connection lost',
+    stDisconnected: 'Disconnected',
+    stIdle: 'Idle',
+    stCodePrefix: 'Status code: ',
+    staConnectedBanner: 'CONNECTED',
+    mask: 'Mask:',
+    gateway: 'Gateway:',
+    signal: 'Signal:',
+    remoteLabel: 'Remote:',
+    modeLabel: 'Mode:',
+    errorWord: 'ERROR',
+    hiddenWord: 'hidden',
+    passLabel: 'Password:',
+    passWpa2: 'WPA2 (min. 8 chars)',
+    passOpen: 'None (open network)',
+    channelLabel: 'Channel:',
+    onWord: 'ON',
+    offWord: 'OFF',
+    staNoSsid: 'No home Wi-Fi SSID configured.',
+    staConnecting: 'Connecting to ',
+    approx15s: 'approx. 15 s',
+    staFailed: 'Connection failed: ',
+    staApStill: 'AP mode is still active at: http://',
+    staRetryBg: 'Will keep retrying in the background...',
+    txUniversalComment: 'Universal transmit for any recognized protocol <= 64 bit',
+    txFallbackComment: 'Fallback: RAW, unknown protocols, or long AC frames (>64 bit)',
+    errNoJson: 'Missing JSON body',
+    errBadJson: 'Invalid JSON',
+    errUnsupported: 'Unsupported protocol or missing RAW data',
+    errUnsupportedLog: 'Unsupported signal (no RAW or unknown protocol): ',
+    txSentLog: 'Sent: ',
+    errNoData: 'Missing data',
+    timerCanceled: 'Sleep timer canceled',
+    errTimerRange: 'Delay range: 5s - 24h',
+    timerSetLog: 'Scheduled for ',
+    errBadMacro: 'Invalid macro',
+    errEmptyMacro: 'Empty macro',
+    rawInjectComment: 'Inject the raw array directly',
+    errJsonShort: 'JSON error',
+    cfgSavedLog: 'Saved new Wi-Fi/AP config. Rebooting ESP8266...',
+    bootTitle: 'IR Studio — ESP8266 IR Remote',
+    carrierLabel: 'Carrier:',
+    corsComment: 'CORS preflight handler (OPTIONS)',
+    captiveComment: 'Captive Portal — redirect unknown addresses to the panel',
+    mdnsAddr: 'Address:',
+    mdnsFail: 'Failed to start mDNS',
+    otaLine: 'HTTP update: /update | ArduinoOTA: ',
+    httpStarted: 'Server started on port 80',
+    httpEndpoints: 'Endpoints:',
+    timerExecuted: 'Executed: ',
+    staDetectComment: 'Detect subsequent router connect or disconnect (STA)',
+    staJoined: 'Connected to router!',
+    staLost: 'Connection lost: ',
+    irCaptured: 'Captured: ',
+  },
+  de: {
+    headerTitle: 'IR Studio — ESP8266-Firmware (Access Point + REST-API + Captive Portal)',
+    headerAuto: 'Automatisch erstellt für Konfiguration:',
+    wifiModeLabel: 'WLAN-Modus:',
+    modeApSta: 'WIFI_AP_STA (AP + Heim-WLAN)',
+    modeApOnly: 'WIFI_AP (Eigenständiger Access Point)',
+    reqLibs: 'Erforderliche Bibliotheken (Arduino Library Manager):',
+    orWord: 'oder',
+    hwDefaults: 'Standard-Hardwareeinstellungen',
+    fallbackComment: 'Einfaches Notfall-Panel direkt vom ESP8266',
+    panelTitle: 'ESP8266 IR-Fernbedienung — AP-Modus',
+    panelDesc: 'Das Modul läuft als Access Point. Nutzen Sie IR Studio oder speichern Sie unten eine neue AP-Konfiguration.',
+    panelLoadingNet: 'Lade Netzwerkinfos...',
+    panelSsidLabel: 'AP-Netzwerkname (SSID)',
+    panelPassLabel: 'AP-Passwort (min. 8 Zeichen oder leer = offen)',
+    panelChLabel: 'WLAN-Kanal (1-13)',
+    panelSaveBtn: 'AP-Konfiguration speichern & neu starten',
+    panelTestBtn: 'Test-NEC-Signal senden (Power)',
+    panelOtaLink: 'Firmware-Update per WLAN (OTA)',
+    panelTestOk: 'Test-IR-Signal gesendet!',
+    panelTestErr: 'Sendefehler',
+    panelSaveOk: 'Gespeichert! Bitte erneut mit dem AP verbinden.',
+    panelSaveErr: 'Speicherfehler',
+    stConnected: 'Verbunden',
+    stNoSsid: 'Netzwerk nicht gefunden (SSID und 2.4 GHz pruefen)',
+    stWrongPass: 'Falsches WLAN-Passwort',
+    stFailed: 'Verbindung abgelehnt',
+    stLost: 'Verbindung verloren',
+    stDisconnected: 'Getrennt',
+    stIdle: 'Bereit (idle)',
+    stCodePrefix: 'Statuscode: ',
+    staConnectedBanner: 'VERBUNDEN',
+    mask: 'Maske:',
+    gateway: 'Gateway:',
+    signal: 'Signal:',
+    remoteLabel: 'FB:',
+    modeLabel: 'Modus:',
+    errorWord: 'FEHLER',
+    hiddenWord: 'versteckt',
+    passLabel: 'Passwort:',
+    passWpa2: 'WPA2 (min. 8 Zeichen)',
+    passOpen: 'Keines (offenes Netz)',
+    channelLabel: 'Kanal:',
+    onWord: 'EIN',
+    offWord: 'AUS',
+    staNoSsid: 'Keine Heim-WLAN-SSID konfiguriert.',
+    staConnecting: 'Verbinde mit ',
+    approx15s: 'ca. 15 s',
+    staFailed: 'Verbindung fehlgeschlagen: ',
+    staApStill: 'AP-Modus ist weiterhin aktiv unter: http://',
+    staRetryBg: 'Verbindungsversuche laufen im Hintergrund weiter...',
+    txUniversalComment: 'Universelles Senden für jedes erkannte Protokoll <= 64 Bit',
+    txFallbackComment: 'Fallback: RAW, unbekannte Protokolle oder lange AC-Frames (>64 Bit)',
+    errNoJson: 'JSON-Daten fehlen',
+    errBadJson: 'Ungültiges JSON',
+    errUnsupported: 'Nicht unterstuetztes Protokoll oder fehlende RAW-Daten',
+    errUnsupportedLog: 'Nicht unterstuetztes Signal (kein RAW oder unbekanntes Protokoll): ',
+    txSentLog: 'Gesendet: ',
+    errNoData: 'Daten fehlen',
+    timerCanceled: 'Sleep-Timer abgebrochen',
+    errTimerRange: 'Zeitbereich: 5s - 24h',
+    timerSetLog: 'Geplant fuer ',
+    errBadMacro: 'Ungueltiges Makro',
+    errEmptyMacro: 'Leeres Makro',
+    rawInjectComment: 'RAW-Array direkt in JSON einfügen',
+    errJsonShort: 'JSON-Fehler',
+    cfgSavedLog: 'Neue WLAN/AP-Konfiguration gespeichert. ESP8266 startet neu...',
+    bootTitle: 'IR Studio — ESP8266 IR-Fernbedienung',
+    carrierLabel: 'Traeger:',
+    corsComment: 'CORS-Preflight-Handler (OPTIONS)',
+    captiveComment: 'Captive Portal — unbekannte Adressen auf das Panel umleiten',
+    mdnsAddr: 'Adresse:',
+    mdnsFail: 'mDNS-Start fehlgeschlagen',
+    otaLine: 'HTTP-Update: /update | ArduinoOTA: ',
+    httpStarted: 'Server auf Port 80 gestartet',
+    httpEndpoints: 'Endpunkte:',
+    timerExecuted: 'Ausgefuehrt: ',
+    staDetectComment: 'Spätere Router-Verbindung oder -Trennung erkennen (STA)',
+    staJoined: 'Mit Router verbunden!',
+    staLost: 'Verbindung verloren: ',
+    irCaptured: 'Erfasst: ',
+  },
+  fr: {
+    headerTitle: 'IR Studio — Firmware ESP8266 (Point d’accès + API REST + Portail captif)',
+    headerAuto: 'Généré automatiquement pour la configuration :',
+    wifiModeLabel: 'Mode Wi-Fi :',
+    modeApSta: 'WIFI_AP_STA (AP + Wi-Fi maison)',
+    modeApOnly: 'WIFI_AP (Point d’accès autonome)',
+    reqLibs: 'Bibliothèques requises (Arduino Library Manager) :',
+    orWord: 'ou',
+    hwDefaults: 'Paramètres matériels par défaut',
+    fallbackComment: 'Panneau de secours simple servi directement par l’ESP8266',
+    panelTitle: 'Télécommande IR ESP8266 — Mode AP',
+    panelDesc: 'Le module fonctionne en point d’accès. Utilisez IR Studio ou enregistrez une nouvelle config AP ci-dessous.',
+    panelLoadingNet: 'Lecture des infos réseau...',
+    panelSsidLabel: 'Nom du réseau AP (SSID)',
+    panelPassLabel: 'Mot de passe AP (min. 8 car. ou vide = ouvert)',
+    panelChLabel: 'Canal Wi-Fi (1-13)',
+    panelSaveBtn: 'Enregistrer la config AP et redémarrer',
+    panelTestBtn: 'Envoyer un signal test NEC (Power)',
+    panelOtaLink: 'Mise à jour firmware par Wi-Fi (OTA)',
+    panelTestOk: 'Signal IR test envoyé !',
+    panelTestErr: 'Erreur d’envoi',
+    panelSaveOk: 'Enregistré ! Reconnectez-vous au réseau AP.',
+    panelSaveErr: 'Erreur d’enregistrement',
+    stConnected: 'Connecte',
+    stNoSsid: 'Reseau introuvable (verifiez le SSID et le 2.4 GHz)',
+    stWrongPass: 'Mot de passe Wi-Fi incorrect',
+    stFailed: 'Connexion refusee',
+    stLost: 'Connexion perdue',
+    stDisconnected: 'Deconnecte',
+    stIdle: 'En attente (idle)',
+    stCodePrefix: 'Code statut : ',
+    staConnectedBanner: 'CONNECTE',
+    mask: 'Masque :',
+    gateway: 'Passerelle :',
+    signal: 'Signal :',
+    remoteLabel: 'Telec. :',
+    modeLabel: 'Mode :',
+    errorWord: 'ERREUR',
+    hiddenWord: 'masque',
+    passLabel: 'Mot de passe :',
+    passWpa2: 'WPA2 (min. 8 car.)',
+    passOpen: 'Aucun (reseau ouvert)',
+    channelLabel: 'Canal :',
+    onWord: 'ON',
+    offWord: 'OFF',
+    staNoSsid: 'Aucun SSID Wi-Fi domestique configure.',
+    staConnecting: 'Connexion a ',
+    approx15s: 'env. 15 s',
+    staFailed: 'Echec de connexion : ',
+    staApStill: 'Le mode AP reste actif sur : http://',
+    staRetryBg: 'Nouvelles tentatives en arriere-plan...',
+    txUniversalComment: 'Émission universelle pour tout protocole reconnu <= 64 bits',
+    txFallbackComment: 'Fallback : RAW, protocoles inconnus ou longues trames clim (>64 bits)',
+    errNoJson: 'Corps JSON manquant',
+    errBadJson: 'JSON invalide',
+    errUnsupported: 'Protocole non pris en charge ou donnees RAW manquantes',
+    errUnsupportedLog: 'Signal non pris en charge (sans RAW ou protocole inconnu) : ',
+    txSentLog: 'Envoye : ',
+    errNoData: 'Donnees manquantes',
+    timerCanceled: 'Minuterie annulee',
+    errTimerRange: 'Plage : 5s - 24h',
+    timerSetLog: 'Programmee pour ',
+    errBadMacro: 'Macro invalide',
+    errEmptyMacro: 'Macro vide',
+    rawInjectComment: 'Injecte directement le tableau raw',
+    errJsonShort: 'Erreur JSON',
+    cfgSavedLog: 'Nouvelle config Wi-Fi/AP enregistree. Redemarrage ESP8266...',
+    bootTitle: 'IR Studio — Telecommande IR ESP8266',
+    carrierLabel: 'Porteuse :',
+    corsComment: 'Gestion CORS preflight (OPTIONS)',
+    captiveComment: 'Portail captif — redirige les adresses inconnues vers le panneau',
+    mdnsAddr: 'Adresse :',
+    mdnsFail: 'Echec demarrage mDNS',
+    otaLine: 'Mise a jour HTTP : /update | ArduinoOTA : ',
+    httpStarted: 'Serveur demarre sur le port 80',
+    httpEndpoints: 'Endpoints :',
+    timerExecuted: 'Execute : ',
+    staDetectComment: 'Détection d’une connexion ou déconnexion ultérieure au routeur (STA)',
+    staJoined: 'Connecte au routeur !',
+    staLost: 'Connexion perdue : ',
+    irCaptured: 'Capture : ',
+  },
+  uk: {
+    headerTitle: 'IR Studio — Прошивка ESP8266 (Точка доступу + REST API + Captive Portal)',
+    headerAuto: 'Згенеровано автоматично для конфігурації:',
+    wifiModeLabel: 'Режим Wi-Fi:',
+    modeApSta: 'WIFI_AP_STA (AP + Домашній Wi-Fi)',
+    modeApOnly: 'WIFI_AP (Окрема точка доступу)',
+    reqLibs: 'Необхідні бібліотеки (Arduino Library Manager):',
+    orWord: 'або',
+    hwDefaults: 'Стандартні апаратні налаштування',
+    fallbackComment: 'Проста резервна панель безпосередньо з ESP8266',
+    panelTitle: 'ESP8266 ІЧ-пульт — Режим AP',
+    panelDesc: 'Модуль працює як точка доступу. Використовуйте IR Studio або збережіть нову конфігурацію AP нижче.',
+    panelLoadingNet: 'Зчитування даних мережі...',
+    panelSsidLabel: 'Назва мережі AP (SSID)',
+    panelPassLabel: 'Пароль AP (мін. 8 симв. або порожньо = відкрита)',
+    panelChLabel: 'Канал Wi-Fi (1-13)',
+    panelSaveBtn: 'Зберегти налаштування AP і перезапустити',
+    panelTestBtn: 'Надіслати тестовий сигнал NEC (Power)',
+    panelOtaLink: 'Оновлення прошивки через Wi-Fi (OTA)',
+    panelTestOk: 'Тестовий ІЧ-сигнал надіслано!',
+    panelTestErr: 'Помилка надсилання',
+    panelSaveOk: 'Збережено! Підключіться повторно до мережі AP.',
+    panelSaveErr: 'Помилка збереження',
+    stConnected: 'Connected',
+    stNoSsid: 'Network not found (check SSID and 2.4 GHz)',
+    stWrongPass: 'Wrong Wi-Fi password',
+    stFailed: 'Connection rejected',
+    stLost: 'Connection lost',
+    stDisconnected: 'Disconnected',
+    stIdle: 'Idle',
+    stCodePrefix: 'Status code: ',
+    staConnectedBanner: 'CONNECTED',
+    mask: 'Mask:',
+    gateway: 'Gateway:',
+    signal: 'Signal:',
+    remoteLabel: 'Remote:',
+    modeLabel: 'Mode:',
+    errorWord: 'ERROR',
+    hiddenWord: 'hidden',
+    passLabel: 'Password:',
+    passWpa2: 'WPA2 (min. 8 chars)',
+    passOpen: 'None (open network)',
+    channelLabel: 'Channel:',
+    onWord: 'ON',
+    offWord: 'OFF',
+    staNoSsid: 'No home Wi-Fi SSID configured.',
+    staConnecting: 'Connecting to ',
+    approx15s: 'прибл. 15 с',
+    staFailed: 'Connection failed: ',
+    staApStill: 'AP mode is still active at: http://',
+    staRetryBg: 'Retrying in background...',
+    txUniversalComment: 'Універсальна передача будь-якого розпізнаного протоколу <= 64 біт',
+    txFallbackComment: 'Fallback: RAW, невідомі протоколи або довгі кадри кондиціонера (>64 біт)',
+    errNoJson: 'Missing JSON body',
+    errBadJson: 'Invalid JSON',
+    errUnsupported: 'Unsupported protocol or missing RAW data',
+    errUnsupportedLog: 'Unsupported signal (no RAW or unknown protocol): ',
+    txSentLog: 'Sent: ',
+    errNoData: 'Missing data',
+    timerCanceled: 'Sleep timer canceled',
+    errTimerRange: 'Delay range: 5s - 24h',
+    timerSetLog: 'Scheduled for ',
+    errBadMacro: 'Invalid macro',
+    errEmptyMacro: 'Empty macro',
+    rawInjectComment: 'Вставляємо масив raw безпосередньо',
+    errJsonShort: 'JSON error',
+    cfgSavedLog: 'Saved new Wi-Fi/AP config. Rebooting ESP8266...',
+    bootTitle: 'IR Studio — ESP8266 IR Remote',
+    carrierLabel: 'Carrier:',
+    corsComment: 'Обробка CORS preflight (OPTIONS)',
+    captiveComment: 'Captive Portal — перенаправлення невідомих адрес на панель',
+    mdnsAddr: 'Address:',
+    mdnsFail: 'Failed to start mDNS',
+    otaLine: 'HTTP update: /update | ArduinoOTA: ',
+    httpStarted: 'Server started on port 80',
+    httpEndpoints: 'Endpoints:',
+    timerExecuted: 'Executed: ',
+    staDetectComment: 'Виявлення подальшого підключення або відключення від роутера (STA)',
+    staJoined: 'Connected to router!',
+    staLost: 'Connection lost: ',
+    irCaptured: 'Captured: ',
+  },
+};
+
+export function generateEsp8266Firmware(config: APConfig, lang: FirmwareLang = 'pl'): string {
+  const L = FW_TEXT[lang] ?? FW_TEXT.pl;
   const apSsid = escapeCppString(config.apSsid || 'ESP-IR-Pilot');
   const apPass = config.apOpenNetwork ? '' : escapeCppString(config.apPassword || 'pilot1234');
   const staSsid = escapeCppString(config.staSsid || '');
@@ -39,18 +538,18 @@ export function generateEsp8266Firmware(config: APConfig): string {
   const apSubList = ipToCommaList(config.apSubnet, '255, 255, 255, 0');
 
   return `/*
- * IR Studio — Firmware ESP8266 (Tryb Access Point + API REST + Captive Portal)
- * Wygenerowano automatycznie dla konfiguracji:
- *   Tryb Wi-Fi: ${config.wifiMode === 'AP_STA' ? 'WIFI_AP_STA (AP + Domowe Wi-Fi)' : 'WIFI_AP (Samodzielny Punkt Dostępowy)'}
- *   SSID AP:    ${config.apSsid}
- *   IP AP:      ${config.apIp}
+ * ${L.headerTitle}
+ * ${L.headerAuto}
+ *   ${L.wifiModeLabel} ${config.wifiMode === 'AP_STA' ? L.modeApSta : L.modeApOnly}
+ *   AP SSID:    ${config.apSsid}
+ *   AP IP:      ${config.apIp}
  *   mDNS / OTA: http://${mdnsHost}.local (${mdnsHost})
  *   IR TX Pin:  GPIO${config.irTxPin}
  *   IR RX Pin:  GPIO${config.irRxPin}
  *
- * Wymagane biblioteki (Arduino Library Manager):
+ * ${L.reqLibs}
  *   1. IRremoteESP8266 (>= 2.8.6) by crankyoldgit
- *   2. ArduinoJson (>= 6.21 lub 7.x) by Benoit Blanchon
+ *   2. ArduinoJson (>= 6.21 ${L.orWord} 7.x) by Benoit Blanchon
  */
 
 #include <ESP8266WiFi.h>
@@ -66,7 +565,7 @@ export function generateEsp8266Firmware(config: APConfig): string {
 #include <IRrecv.h>
 #include <IRutils.h>
 
-// Domyślne ustawienia sprzętowe
+// ${L.hwDefaults}
 #define DEFAULT_IR_TX_PIN ${config.irTxPin}
 #define DEFAULT_IR_RX_PIN ${config.irRxPin}
 #define STATUS_LED_PIN    ${config.statusLedPin}
@@ -128,9 +627,9 @@ void clearSleepTimerRaw() {
   sleepTimerRawLen = 0;
 }
 
-// Prosty panel awaryjny serwowany prosto z ESP8266 (http://${config.apIp})
+// ${L.fallbackComment} (http://${config.apIp})
 const char INDEX_HTML[] PROGMEM = R"rawliteral(
-<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8">
+<!DOCTYPE html><html lang="${lang}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ESP8266 IR AP</title>
 <style>
@@ -142,17 +641,17 @@ input,select{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid
 button{width:100%;margin-top:16px;padding:12px;border:0;border-radius:10px;background:#18181b;color:#fff;font-weight:600;font-size:14px;cursor:pointer}
 .btn-accent{background:#ea580c}
 </style></head><body><div class="box">
-<h1>ESP8266 Pilot IR — Tryb AP</h1>
-<p>Moduł działa jako punkt dostępowy. Użyj aplikacji IR Studio lub zapisz nową konfigurację AP poniżej.</p>
-<div id="netInfo" style="margin:0 0 14px;padding:10px 12px;background:#f4f4f5;border:1px solid #e4e4e7;border-radius:10px;font-size:12px;font-family:monospace;line-height:1.5;color:#27272a">Odczyt informacji sieciowych...</div>
+<h1>${L.panelTitle}</h1>
+<p>${L.panelDesc}</p>
+<div id="netInfo" style="margin:0 0 14px;padding:10px 12px;background:#f4f4f5;border:1px solid #e4e4e7;border-radius:10px;font-size:12px;font-family:monospace;line-height:1.5;color:#27272a">${L.panelLoadingNet}</div>
 <form id="f">
-<label>Nazwa sieci AP (SSID)</label><input id="ssid" value="${apSsid}" required>
-<label>Hasło AP (min. 8 znaków lub puste = otwarta)</label><input id="pass" type="password" value="${apPass}">
-<label>Kanał Wi-Fi (1-13)</label><input id="ch" type="number" min="1" max="13" value="${config.apChannel}">
-<button type="submit">Zapisz konfigurację AP i zrestartuj</button>
+<label>${L.panelSsidLabel}</label><input id="ssid" value="${apSsid}" required>
+<label>${L.panelPassLabel}</label><input id="pass" type="password" value="${apPass}">
+<label>${L.panelChLabel}</label><input id="ch" type="number" min="1" max="13" value="${config.apChannel}">
+<button type="submit">${L.panelSaveBtn}</button>
 </form>
-<button class="btn-accent" onclick="testSend()">Wyślij testowy sygnał NEC (Power)</button>
-<a href="/update" style="display:block;text-align:center;margin-top:10px;padding:10px;border:1px solid #d4d4d8;border-radius:10px;color:#27272a;text-decoration:none;font-size:13px;font-weight:600">Aktualizacja firmware przez Wi-Fi (OTA)</a>
+<button class="btn-accent" onclick="testSend()">${L.panelTestBtn}</button>
+<a href="/update" style="display:block;text-align:center;margin-top:10px;padding:10px;border:1px solid #d4d4d8;border-radius:10px;color:#27272a;text-decoration:none;font-size:13px;font-weight:600">${L.panelOtaLink}</a>
 <p id="msg" style="margin-top:12px;font-size:13px"></p>
 <script>
 (async function(){
@@ -171,12 +670,12 @@ button{width:100%;margin-top:16px;padding:12px;border:0;border-radius:10px;backg
 async function testSend(){
   const r=await fetch('/api/send',{method:'POST',headers:{'Content-Type':'application/json'},
   body:JSON.stringify({protocol:'NEC',code:'0x20DF10EF',bits:32,repeat:1})});
-  document.getElementById('msg').textContent=r.ok?'Wysłano testowy sygnał IR!':'Błąd wysyłania';
+  document.getElementById('msg').textContent=r.ok?'${L.panelTestOk}':'${L.panelTestErr}';
 }
 document.getElementById('f').onsubmit=async(e)=>{e.preventDefault();
   const body={apSsid:ssid.value,apPassword:pass.value,apChannel:parseInt(ch.value,10)||6};
   const r=await fetch('/api/ap-config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-  document.getElementById('msg').textContent=r.ok?'Zapisano! Połącz się ponownie z siecią AP.':'Błąd zapisu';
+  document.getElementById('msg').textContent=r.ok?'${L.panelSaveOk}':'${L.panelSaveErr}';
 };
 </script></div></body></html>
 )rawliteral";
@@ -261,28 +760,28 @@ void saveConfigToFS() {
 
 String wifiStatusToText(wl_status_t st) {
   switch (st) {
-    case WL_CONNECTED: return "Polaczono";
-    case WL_NO_SSID_AVAIL: return "Nie znaleziono sieci (sprawdz SSID i czy to 2.4 GHz)";
-    case WL_WRONG_PASSWORD: return "Bledne haslo Wi-Fi";
-    case WL_CONNECT_FAILED: return "Polaczenie odrzucone";
-    case WL_CONNECTION_LOST: return "Utracono polaczenie";
-    case WL_DISCONNECTED: return "Rozlaczono";
-    case WL_IDLE_STATUS: return "Oczekiwanie (idle)";
-    default: return "Kod statusu: " + String(st);
+    case WL_CONNECTED: return "${L.stConnected}";
+    case WL_NO_SSID_AVAIL: return "${L.stNoSsid}";
+    case WL_WRONG_PASSWORD: return "${L.stWrongPass}";
+    case WL_CONNECT_FAILED: return "${L.stFailed}";
+    case WL_CONNECTION_LOST: return "${L.stLost}";
+    case WL_DISCONNECTED: return "${L.stDisconnected}";
+    case WL_IDLE_STATUS: return "${L.stIdle}";
+    default: return "${L.stCodePrefix}" + String(st);
   }
 }
 
 void printStaDetails() {
   Serial.println("----------------------------------------");
-  Serial.println("[Wi-Fi STA] Status:  POLACZONO");
+  Serial.println("[Wi-Fi STA] Status:  ${L.staConnectedBanner}");
   Serial.println("[Wi-Fi STA] SSID:    " + WiFi.SSID());
   Serial.println("[Wi-Fi STA] IP:      " + WiFi.localIP().toString());
-  Serial.println("[Wi-Fi STA] Maska:   " + WiFi.subnetMask().toString());
-  Serial.println("[Wi-Fi STA] Brama:   " + WiFi.gatewayIP().toString());
+  Serial.println("[Wi-Fi STA] ${L.mask}   " + WiFi.subnetMask().toString());
+  Serial.println("[Wi-Fi STA] ${L.gateway}   " + WiFi.gatewayIP().toString());
   Serial.println("[Wi-Fi STA] DNS:     " + WiFi.dnsIP().toString());
-  Serial.println("[Wi-Fi STA] Sygnal:  " + String(WiFi.RSSI()) + " dBm");
+  Serial.println("[Wi-Fi STA] ${L.signal}  " + String(WiFi.RSSI()) + " dBm");
   Serial.println("[Wi-Fi STA] MAC:     " + WiFi.macAddress());
-  Serial.println("[Wi-Fi STA] Pilot:   http://" + WiFi.localIP().toString());
+  Serial.println("[Wi-Fi STA] ${L.remoteLabel}   http://" + WiFi.localIP().toString());
   Serial.println("[Wi-Fi STA] mDNS:    http://" + cfg.mdnsHost + ".local");
   Serial.println("----------------------------------------");
 }
@@ -304,16 +803,16 @@ void setupWiFiAP() {
   bool apOk = WiFi.softAP(cfg.apSsid.c_str(), passPtr, cfg.apChannel, cfg.apHidden, cfg.apMaxClients);
 
   Serial.println("----------------------------------------");
-  Serial.println("[Wi-Fi] Tryb:        " + cfg.wifiMode);
-  Serial.println(String("[Wi-Fi AP] Start:    ") + (apOk ? "OK" : "BLAD"));
-  Serial.println("[Wi-Fi AP] SSID:     " + cfg.apSsid + (cfg.apHidden ? " (ukryta)" : ""));
-  Serial.println(String("[Wi-Fi AP] Haslo:    ") + (passPtr ? "WPA2 (min. 8 znakow)" : "Brak (siec otwarta)"));
-  Serial.println("[Wi-Fi AP] Kanal:    " + String(cfg.apChannel));
+  Serial.println("[Wi-Fi] ${L.modeLabel}        " + cfg.wifiMode);
+  Serial.println(String("[Wi-Fi AP] Start:    ") + (apOk ? "OK" : "${L.errorWord}"));
+  Serial.println("[Wi-Fi AP] SSID:     " + cfg.apSsid + (cfg.apHidden ? " (${L.hiddenWord})" : ""));
+  Serial.println(String("[Wi-Fi AP] ${L.passLabel}    ") + (passPtr ? "${L.passWpa2}" : "${L.passOpen}"));
+  Serial.println("[Wi-Fi AP] ${L.channelLabel}    " + String(cfg.apChannel));
   Serial.println("[Wi-Fi AP] IP:       " + WiFi.softAPIP().toString());
-  Serial.println("[Wi-Fi AP] Brama:    " + gateway.toString());
-  Serial.println("[Wi-Fi AP] Maska:    " + subnet.toString());
+  Serial.println("[Wi-Fi AP] ${L.gateway}    " + gateway.toString());
+  Serial.println("[Wi-Fi AP] ${L.mask}    " + subnet.toString());
   Serial.println("[Wi-Fi AP] MAC:      " + WiFi.softAPmacAddress());
-  Serial.println(String("[Wi-Fi AP] Portal:   ") + (cfg.captivePortal ? "WL" : "WYL"));
+  Serial.println(String("[Wi-Fi AP] Portal:   ") + (cfg.captivePortal ? "${L.onWord}" : "${L.offWord}"));
   Serial.println("----------------------------------------");
 
   if (cfg.captivePortal) {
@@ -322,15 +821,15 @@ void setupWiFiAP() {
 
   if (cfg.wifiMode == "AP_STA") {
     if (cfg.staSsid.length() == 0) {
-      Serial.println("[Wi-Fi STA] Brak ustawionego SSID domowego Wi-Fi.");
+      Serial.println("[Wi-Fi STA] ${L.staNoSsid}");
       return;
     }
 
-    Serial.print("[Wi-Fi STA] Laczenie z siecia \\"" + cfg.staSsid + "\\"");
+    Serial.print("[Wi-Fi STA] ${L.staConnecting}\\"" + cfg.staSsid + "\\"");
     WiFi.hostname(cfg.mdnsHost.c_str());
     WiFi.begin(cfg.staSsid.c_str(), cfg.staPass.c_str());
 
-    const uint8_t maxAttempts = 30; // ok. 15 s
+    const uint8_t maxAttempts = 30; // ${L.approx15s}
     uint8_t attempt = 0;
     while (WiFi.status() != WL_CONNECTED && attempt < maxAttempts) {
       delay(500);
@@ -345,9 +844,9 @@ void setupWiFiAP() {
       printStaDetails();
     } else {
       lastStaConnected = false;
-      Serial.println("[Wi-Fi STA] Nie udalo sie polaczyc: " + wifiStatusToText(WiFi.status()));
-      Serial.println("[Wi-Fi STA] Tryb AP nadal dziala pod: http://" + WiFi.softAPIP().toString());
-      Serial.println("[Wi-Fi STA] Modul bedzie probowal polaczyc sie w tle...");
+      Serial.println("[Wi-Fi STA] ${L.staFailed}" + wifiStatusToText(WiFi.status()));
+      Serial.println("[Wi-Fi STA] ${L.staApStill}" + WiFi.softAPIP().toString());
+      Serial.println("[Wi-Fi STA] ${L.staRetryBg}");
     }
   }
 }
@@ -384,7 +883,7 @@ bool transmitIrSignal(const String& proto, const String& codeStr, uint16_t bits,
   bool sent = false;
   decode_type_t protoType = strToDecodeType(proto.c_str());
 
-  // Uniwersalne nadawanie każdego rozpoznanego protokołu <= 64 bit
+  // ${L.txUniversalComment}
   if (proto != "RAW" && protoType != UNKNOWN && !hasACState(protoType) && bits <= 64) {
     uint16_t sendBits = bits;
     if (protoType == PIONEER && sendBits <= 32 && codeVal <= 0xFFFFFFFFULL) {
@@ -394,7 +893,7 @@ bool transmitIrSignal(const String& proto, const String& codeStr, uint16_t bits,
     sent = irsend->send(protoType, codeVal, sendBits, repeat);
   }
 
-  // Fallback: RAW, nieznane protokoły lub długie ramki klimatyzacji (>64 bit)
+  // ${L.txFallbackComment}
   if (!sent && rawBuf != nullptr && rawLen > 0 && rawLen <= 1024) {
     irsend->sendRaw(const_cast<uint16_t*>(rawBuf), rawLen, khz);
     sent = true;
@@ -405,13 +904,13 @@ bool transmitIrSignal(const String& proto, const String& codeStr, uint16_t bits,
 void handleSendIR() {
   sendCorsHeaders();
   if (!server.hasArg("plain")) {
-    server.send(400, "application/json", "{\\"error\\":\\"Brak danych JSON\\"}");
+    server.send(400, "application/json", "{\\"error\\":\\"${L.errNoJson}\\"}");
     return;
   }
 
   JsonDocument doc;
   if (deserializeJson(doc, server.arg("plain")) != DeserializationError::Ok) {
-    server.send(400, "application/json", "{\\"error\\":\\"Nieprawidłowy JSON\\"}");
+    server.send(400, "application/json", "{\\"error\\":\\"${L.errBadJson}\\"}");
     return;
   }
 
@@ -438,12 +937,12 @@ void handleSendIR() {
   if (rawBuf != nullptr) delete[] rawBuf;
 
   if (!sent) {
-    Serial.println("[IR TX] Nieobslugiwany sygnal (brak RAW lub nieznany protokol): " + proto + " " + codeStr);
-    server.send(400, "application/json", "{\\"ok\\":false,\\"error\\":\\"Nieobslugiwany protokol lub brak danych RAW\\"}");
+    Serial.println("[IR TX] ${L.errUnsupportedLog}" + proto + " " + codeStr);
+    server.send(400, "application/json", "{\\"ok\\":false,\\"error\\":\\"${L.errUnsupported}\\"}");
     return;
   }
 
-  Serial.println("[IR TX] Wyslano: " + proto + " " + codeStr + " (" + String(bits) + "b)");
+  Serial.println("[IR TX] ${L.txSentLog}" + proto + " " + codeStr + " (" + String(bits) + "b)");
   blinkStatus(1);
   server.send(200, "application/json", "{\\"ok\\":true}");
 }
@@ -469,27 +968,27 @@ void handleTimerGet() {
 void handleTimerPost() {
   sendCorsHeaders();
   if (!server.hasArg("plain")) {
-    server.send(400, "application/json", "{\\"error\\":\\"Brak danych\\"}");
+    server.send(400, "application/json", "{\\"error\\":\\"${L.errNoData}\\"}");
     return;
   }
 
   JsonDocument doc;
   if (deserializeJson(doc, server.arg("plain")) != DeserializationError::Ok) {
-    server.send(400, "application/json", "{\\"error\\":\\"Nieprawidlowy JSON\\"}");
+    server.send(400, "application/json", "{\\"error\\":\\"${L.errBadJson}\\"}");
     return;
   }
 
   if (doc["cancel"] | false) {
     sleepTimerActive = false;
     clearSleepTimerRaw();
-    Serial.println("[TIMER] Anulowano timer uspienia");
+    Serial.println("[TIMER] ${L.timerCanceled}");
     server.send(200, "application/json", "{\\"ok\\":true,\\"active\\":false,\\"remainingSec\\":0}");
     return;
   }
 
   uint32_t delaySec = doc["delaySec"] | 0;
   if (delaySec < 5 || delaySec > 86400) {
-    server.send(400, "application/json", "{\\"error\\":\\"Zakres czasu: 5s - 24h\\"}");
+    server.send(400, "application/json", "{\\"error\\":\\"${L.errTimerRange}\\"}");
     return;
   }
 
@@ -514,26 +1013,26 @@ void handleTimerPost() {
 
   sleepTimerDeadlineMs = millis() + (delaySec * 1000UL);
   sleepTimerActive = true;
-  Serial.println("[TIMER] Ustawiono na " + String(delaySec) + "s -> " + sleepTimerLabel + " (" + sleepTimerProto + " " + sleepTimerCode + ")");
+  Serial.println("[TIMER] ${L.timerSetLog}" + String(delaySec) + "s -> " + sleepTimerLabel + " (" + sleepTimerProto + " " + sleepTimerCode + ")");
   handleTimerGet();
 }
 
 void handleMacroPost() {
   sendCorsHeaders();
   if (!server.hasArg("plain")) {
-    server.send(400, "application/json", "{\\"error\\":\\"Brak JSON\\"}");
+    server.send(400, "application/json", "{\\"error\\":\\"${L.errNoJson}\\"}");
     return;
   }
   JsonDocument doc;
   DeserializationError err = deserializeJson(doc, server.arg("plain"));
   if (err || !doc["steps"].is<JsonArray>()) {
-    server.send(400, "application/json", "{\\"error\\":\\"Nieprawidlowe makro\\"}");
+    server.send(400, "application/json", "{\\"error\\":\\"${L.errBadMacro}\\"}");
     return;
   }
   JsonArray steps = doc["steps"].as<JsonArray>();
   uint8_t total = steps.size();
   if (total == 0) {
-    server.send(400, "application/json", "{\\"error\\":\\"Puste makro\\"}");
+    server.send(400, "application/json", "{\\"error\\":\\"${L.errEmptyMacro}\\"}");
     return;
   }
   if (total > 16) total = 16;
@@ -599,7 +1098,7 @@ void handleLearnPoll() {
     String rawArray;
     String out;
     serializeJson(doc, out);
-    // Wstrzykujemy tablicę raw bezpośrednio
+    // ${L.rawInjectComment}
     out.remove(out.length() - 1);
     out += ",\\"raw\\":" + capturedRawJson + "}";
     hasCapturedFrame = false;
@@ -615,13 +1114,13 @@ void handleLearnPoll() {
 void handleApConfig() {
   sendCorsHeaders();
   if (!server.hasArg("plain")) {
-    server.send(400, "application/json", "{\\"error\\":\\"Brak danych\\"}");
+    server.send(400, "application/json", "{\\"error\\":\\"${L.errNoData}\\"}");
     return;
   }
 
   JsonDocument doc;
   if (deserializeJson(doc, server.arg("plain")) != DeserializationError::Ok) {
-    server.send(400, "application/json", "{\\"error\\":\\"Błąd JSON\\"}");
+    server.send(400, "application/json", "{\\"error\\":\\"${L.errJsonShort}\\"}");
     return;
   }
 
@@ -649,7 +1148,7 @@ void handleApConfig() {
   if (doc["irRxPin"].is<uint8_t>()) cfg.rxPin = doc["irRxPin"].as<uint8_t>();
 
   saveConfigToFS();
-  Serial.println("[CONFIG] Zapisano nowa konfiguracje Wi-Fi/AP. Restart ESP8266...");
+  Serial.println("[CONFIG] ${L.cfgSavedLog}");
   server.send(200, "application/json", "{\\"saved\\":true,\\"rebooting\\":true}");
   delay(400);
   ESP.restart();
@@ -665,7 +1164,7 @@ void setup() {
   delay(200);
   Serial.println();
   Serial.println("========================================");
-  Serial.println("  IR Studio — ESP8266 Pilot IR");
+  Serial.println("  ${L.bootTitle}");
   Serial.println("========================================");
   Serial.println("[SYS] Chip ID:       0x" + String(ESP.getChipId(), HEX));
   Serial.println("[SYS] Flash size:    " + String(ESP.getFlashChipRealSize() / 1024) + " KB");
@@ -678,7 +1177,7 @@ void setup() {
   loadConfigFromFS();
   Serial.println("[IR]  TX GPIO:       " + String(cfg.txPin));
   Serial.println("[IR]  RX GPIO:       " + String(cfg.rxPin));
-  Serial.println("[IR]  Nosna:         " + String(IR_KHZ) + " kHz");
+  Serial.println("[IR]  ${L.carrierLabel}       " + String(IR_KHZ) + " kHz");
 
   irsend = new IRsend(cfg.txPin);
   irsend->begin();
@@ -698,7 +1197,7 @@ void setup() {
   server.on("/api/timer", HTTP_POST, handleTimerPost);
   server.on("/api/ap-config", HTTP_POST, handleApConfig);
 
-  // Obsługa CORS preflight (OPTIONS)
+  // ${L.corsComment}
   server.on("/api/info", HTTP_OPTIONS, handleOptions);
   server.on("/api/send", HTTP_OPTIONS, handleOptions);
   server.on("/api/macro", HTTP_OPTIONS, handleOptions);
@@ -709,7 +1208,7 @@ void setup() {
 
   httpUpdater.setup(&server, "/update");
 
-  // Captive Portal — przekierowanie nieznanych adresów na panel
+  // ${L.captiveComment}
   server.onNotFound([]() {
     if (cfg.captivePortal) {
       server.sendHeader("Location", String("http://") + WiFi.softAPIP().toString(), true);
@@ -722,15 +1221,15 @@ void setup() {
   server.begin();
   if (MDNS.begin(cfg.mdnsHost.c_str())) {
     MDNS.addService("http", "tcp", 80);
-    Serial.println("[mDNS] Adres: http://" + cfg.mdnsHost + ".local");
+    Serial.println("[mDNS] ${L.mdnsAddr} http://" + cfg.mdnsHost + ".local");
   } else {
-    Serial.println("[mDNS] Blad startu mDNS");
+    Serial.println("[mDNS] ${L.mdnsFail}");
   }
   ArduinoOTA.setHostname(cfg.mdnsHost.c_str());
   ArduinoOTA.begin();
-  Serial.println("[OTA] Aktualizacja HTTP: /update | ArduinoOTA: " + cfg.mdnsHost);
-  Serial.println("[HTTP] Serwer uruchomiony na porcie 80");
-  Serial.println("[HTTP] Endpointy: /api/info, /api/send, /api/macro, /api/learn, /api/timer, /api/ap-config, /update");
+  Serial.println("[OTA] ${L.otaLine}" + cfg.mdnsHost);
+  Serial.println("[HTTP] ${L.httpStarted}");
+  Serial.println("[HTTP] ${L.httpEndpoints} /api/info, /api/send, /api/macro, /api/learn, /api/timer, /api/ap-config, /update");
   Serial.println("========================================");
   blinkStatus(2);
 }
@@ -754,22 +1253,22 @@ void loop() {
       sleepTimerRaw,
       sleepTimerRawLen
     );
-    Serial.println(String("[TIMER] Wykonano: ") + sleepTimerLabel + " (" + (ok ? "OK" : "BLAD") + ")");
+    Serial.println(String("[TIMER] ${L.timerExecuted}") + sleepTimerLabel + " (" + (ok ? "OK" : "${L.errorWord}") + ")");
     clearSleepTimerRaw();
     blinkStatus(3);
   }
 
-  // Wykrycie pozniejszego polaczenia lub rozlaczenia z routerem (STA)
+  // ${L.staDetectComment}
   if (cfg.wifiMode == "AP_STA") {
     bool nowConnected = (WiFi.status() == WL_CONNECTED);
     if (nowConnected && !lastStaConnected) {
       lastStaConnected = true;
       Serial.println();
-      Serial.println("[Wi-Fi STA] Polaczono z routerem!");
+      Serial.println("[Wi-Fi STA] ${L.staJoined}");
       printStaDetails();
     } else if (!nowConnected && lastStaConnected) {
       lastStaConnected = false;
-      Serial.println("[Wi-Fi STA] Utracono polaczenie: " + wifiStatusToText(WiFi.status()));
+      Serial.println("[Wi-Fi STA] ${L.staLost}" + wifiStatusToText(WiFi.status()));
     }
   }
 
@@ -798,7 +1297,7 @@ void loop() {
         extra = " | NEC32: 0x" + uint64ToString(hi, 16);
       }
     }
-    Serial.println("[IR RX] Przechwycono: " + capturedProtocol + " " + capturedCode + " (" + String(capturedBits) + "b)" + extra);
+    Serial.println("[IR RX] ${L.irCaptured}" + capturedProtocol + " " + capturedCode + " (" + String(capturedBits) + "b)" + extra);
     hasCapturedFrame = true;
     learnModeActive = false;
     blinkStatus(2);
