@@ -1,5 +1,7 @@
 # IR Pilot / IR Studio — pilot IR z ESP8266
 
+[English version](README.en.md)
+
 Uniwersalny pilot podczerwieni (IR) jako aplikacja webowa/PWA i Android
 (Capacitor), współpracujący z modułem **ESP8266** w trybie Access Point (AP).
 Aplikacja zawiera konfigurator modułu oraz generator firmware dla ESP8266.
