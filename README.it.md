@@ -45,7 +45,7 @@ codice.
 - PWA (installabile sul telefono, funziona offline) e versione Android
   (APK compilato con GitHub Actions)
 
-Dettagli: **[Manuale utente (in polacco)](docs/instrukcja-obslugi.md)**
+Dettagli: **[Manuale utente](docs/instrukcja-obslugi.it.md)**
 
 ## Schema di collegamento
 

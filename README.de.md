@@ -42,7 +42,7 @@ ESP8266-Firmware-Generator — ganz ohne Code schreiben zu müssen.
 - PWA (auf dem Handy installierbar, funktioniert offline) und eine
   Android-Version (APK, gebaut mit GitHub Actions)
 
-Details: **[Benutzerhandbuch (Polnisch)](docs/instrukcja-obslugi.md)**
+Details: **[Benutzerhandbuch](docs/instrukcja-obslugi.de.md)**
 
 ## Schaltplan
 

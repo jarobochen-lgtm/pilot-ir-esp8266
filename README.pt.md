@@ -43,7 +43,7 @@ gerador de firmware para ESP8266 — não é preciso escrever código.
 - PWA (instalável no telemóvel, funciona offline) e versão Android
   (APK compilado com GitHub Actions)
 
-Detalhes: **[Manual do utilizador (em polaco)](docs/instrukcja-obslugi.md)**
+Detalhes: **[Manual do utilizador](docs/instrukcja-obslugi.pt.md)**
 
 ## Esquema de ligação
 

@@ -38,7 +38,7 @@ no code writing required.
 - PWA (installable on your phone, works offline) and an Android version
   (APK built with GitHub Actions)
 
-Details: **[User manual (Polish)](docs/instrukcja-obslugi.md)**
+Details: **[User manual](docs/instrukcja-obslugi.en.md)**
 
 ## Wiring diagram
 

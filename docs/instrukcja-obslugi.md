@@ -132,3 +132,29 @@ Pod obudową pilota znajdziesz przyciski:
 - **Blokada edycji** — zabezpieczenie przed przypadkową zmianą układu.
 - **Podtrzymanie ekranu (Wake Lock)** — ekran nie gaśnie podczas korzystania
   z pilota (gdy przeglądarka to obsługuje).
+
+- **Języki interfejsu (8)** — polski, angielski (EN), niemiecki (DE),
+  francuski (FR), ukraiński (UKR), hiszpański (ES), portugalski (PT)
+  i włoski (IT). Język jest wykrywany automatycznie, można go też wybrać
+  ręcznie w Ustawieniach. Komentarze, panel AP i komunikaty w generowanym
+  kodzie Arduino są również przetłumaczone.
+- **Aktualizacje aplikacji** — w Ustawieniach, pod wyborem języka,
+  przycisk **Sprawdź aktualizacje** porównuje wersję aplikacji
+  z najnowszym wydaniem w GitHub Releases repozytorium
+  jarobochen-lgtm/pilot-ir-esp8266. Gdy jest nowsza wersja, zobaczysz opis
+  zmian oraz przyciski **Pobierz APK** i **Otwórz na GitHubie**.
+- **Pilot WWW w pamięci ESP8266 (HTML / JSON)** — panel w Ustawieniach do
+  wgrywania pilotów do pamięci modułu: format **Pełny HTML** do
+  `/pilot.html` (moduły 4 MB Flash, np. NodeMCU/D1 Mini) albo **Lekki
+  JSON** do `/remotes.json` (ESP-01 1 MB Flash). Wybierasz piloty
+  (wszystkie lub zaznaczone), w HTML możesz dołączyć makra; panel pokazuje
+  podgląd rozmiaru i zajętości LittleFS, pozwala usuwać pliki z ESP
+  i daje szybkie linki do `/pilot` i `/config`. Pilot wgrany do modułu
+  działa też bez aplikacji. **Uwaga:** na istniejącym module trzeba
+  jednorazowo wgrać nowo wygenerowane oprogramowanie (`.ino`), żeby
+  włączyć obsługę wgrywania.
+- **Walidacja i nazwa mDNS w konfiguratorze** — konfigurator sprawdza
+  adresy IP i nazwy mDNS (podpowiedzi i blokowanie nieprawidłowych
+  wartości). Możesz też ustawić własną nazwę mDNS / hosta OTA (pole bez
+  `.local`, maks. 32 znaki, z podglądem `http://<nazwa>.local`), przydatną
+  przy kilku modułach, np. osobnej nazwie dla każdego pokoju.

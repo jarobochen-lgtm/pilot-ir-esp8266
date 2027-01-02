@@ -46,7 +46,7 @@ firmware ESP8266 — sans avoir à écrire de code.
 - PWA (installable sur le téléphone, fonctionne hors ligne) et version
   Android (APK construit avec GitHub Actions)
 
-Détails : **[Manuel d'utilisation (polonais)](docs/instrukcja-obslugi.md)**
+Détails : **[Manuel d'utilisation](docs/instrukcja-obslugi.fr.md)**
 
 ## Schéma de câblage
 
