@@ -3,6 +3,7 @@ import { Check, Copy, Download, Maximize2, SlidersHorizontal, X } from 'lucide-r
 import { APConfig, RoomConfig } from '../types/ir';
 import { generateEsp8266Firmware, sanitizeMdnsHostname } from '../utils/espFirmware';
 import { useI18n } from '../i18n';
+import { IrWiringSchematic } from './IrWiringSchematic';
 
 interface FirmwareViewProps {
   apConfig: APConfig;
@@ -175,23 +176,65 @@ export function FirmwareView({
             className="block w-full bg-white border border-zinc-200 rounded-xl p-2 overflow-hidden cursor-zoom-in focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-600"
             aria-label={t('fw.zoom')}
           >
-            <img
-              src="/assets/aistudio/image_e187f2f6.png"
-              alt={t('fw.schematicAlt')}
-              className="w-full h-auto block rounded-lg"
-            />
+            <IrWiringSchematic apConfig={apConfig} compact />
           </button>
 
+          {/* Quick GPIO preset examples — updates both the schematic and generated .ino code */}
+          <div className="space-y-1.5">
+            <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+              {t('fw.svg.examplesLabel')}
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  {
+                    key: 'nodemcu_default',
+                    label: t('fw.svg.exampleDefault'),
+                    patch: { boardPreset: 'nodemcu' as const, irTxPin: 4, irRxPin: 14, statusLedPin: 2 },
+                  },
+                  {
+                    key: 'nodemcu_alt',
+                    label: t('fw.svg.exampleAltPins'),
+                    patch: { boardPreset: 'nodemcu' as const, irTxPin: 12, irRxPin: 13, statusLedPin: 2 },
+                  },
+                  {
+                    key: 'esp01',
+                    label: t('fw.svg.exampleEsp01'),
+                    patch: { boardPreset: 'esp01' as const, irTxPin: 2, irRxPin: 0, statusLedPin: 1 },
+                  },
+                  {
+                    key: 'custom',
+                    label: t('fw.svg.exampleCustom'),
+                    patch: { boardPreset: 'custom' as const, irTxPin: 12, irRxPin: 13, statusLedPin: 2 },
+                  },
+                ]
+              ).map((ex) => {
+                const isActive =
+                  apConfig.boardPreset === ex.patch.boardPreset &&
+                  apConfig.irTxPin === ex.patch.irTxPin &&
+                  apConfig.irRxPin === ex.patch.irRxPin;
+                return (
+                  <button
+                    key={ex.key}
+                    type="button"
+                    onClick={() => onChangeApConfig({ ...apConfig, ...ex.patch })}
+                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-medium font-mono cursor-pointer transition-colors border ${
+                      isActive
+                        ? 'bg-orange-600 text-white border-orange-600'
+                        : 'bg-zinc-50 dark:bg-zinc-800/80 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700 hover:border-orange-400 dark:hover:border-orange-500'
+                    }`}
+                  >
+                    {ex.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           <div className="text-xs text-zinc-600 dark:text-zinc-400 space-y-1.5 leading-relaxed">
-            {(apConfig.irTxPin !== 4 || apConfig.irRxPin !== 14) && (
+            {apConfig.irTxPin === apConfig.irRxPin && (
               <p className="px-3 py-2 rounded-lg bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200">
-                {t('fw.pinMismatchPrefix')} <span className="font-mono">GPIO4 (TX)</span>{' '}
-                {t('fw.pinMismatchMid')} <span className="font-mono">GPIO14 (RX)</span>.{' '}
-                {t('fw.pinMismatchCurrent')}{' '}
-                <span className="font-mono font-semibold">
-                  TX GPIO{apConfig.irTxPin} / RX GPIO{apConfig.irRxPin}
-                </span>
-                .
+                {t('fw.svg.pinConflict', { pin: apConfig.irTxPin })}
               </p>
             )}
             <p>
@@ -244,22 +287,25 @@ export function FirmwareView({
           onClick={() => setSchematicZoomOpen(false)}
         >
           <div
-            className="relative w-full max-w-4xl bg-white rounded-2xl p-3 sm:p-4 shadow-2xl"
+            className="w-full max-w-4xl bg-white rounded-2xl p-3 sm:p-4 shadow-2xl space-y-2"
             onClick={(e) => e.stopPropagation()}
           >
-            <button
-              type="button"
-              onClick={() => setSchematicZoomOpen(false)}
-              aria-label={t('app.close')}
-              className="absolute top-3 right-3 w-9 h-9 rounded-xl bg-zinc-900/90 text-white hover:bg-zinc-900 flex items-center justify-center cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-            <img
-              src="/assets/aistudio/image_e187f2f6.png"
-              alt={t('fw.schematicAltShort')}
-              className="w-full h-auto max-h-[82vh] object-contain rounded-lg"
-            />
+            <div className="flex items-center justify-between gap-2 px-1">
+              <span className="font-display text-sm font-semibold text-zinc-900">
+                {t('fw.schematicTitle')}
+              </span>
+              <button
+                type="button"
+                onClick={() => setSchematicZoomOpen(false)}
+                aria-label={t('app.close')}
+                className="w-9 h-9 rounded-xl bg-zinc-900 text-white hover:bg-zinc-800 flex items-center justify-center cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="max-h-[78vh] overflow-auto rounded-lg border border-zinc-200 p-1">
+              <IrWiringSchematic apConfig={apConfig} />
+            </div>
           </div>
         </div>
       )}

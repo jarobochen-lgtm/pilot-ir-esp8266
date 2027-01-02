@@ -389,6 +389,80 @@ export const REMOTE_TEMPLATES: RemoteTemplateItem[] = [
     ],
   },
   {
+    id: 'tv_samsung_aa59',
+    label: 'TV Samsung AA59 / UN60JU (SAMSUNG)',
+    defaultName: 'Samsung UN60JU (AA59)',
+    brand: 'Samsung',
+    category: 'tv',
+    description: 'Pełny układ 1:1 wg pilota AA59-00483A: klawiatura numeryczna, VOL/P, D-Pad, A/B/C/D i media',
+    buildButtons: (p) => [
+      // Wiersz 1: POWER (czerwony), odstęp, SOURCE
+      { id: `${p}-pwr`, label: 'POWER', role: 'power', width: 'third', height: 'compact', color: 'red', signal: { protocol: 'SAMSUNG', code: '0xE0E040BF', bits: 32 } },
+      { id: `${p}-sp1`, label: '', role: 'spacer', width: 'third', height: 'compact', signal: { protocol: 'SAMSUNG', code: '0x0', bits: 32 } },
+      { id: `${p}-src`, label: 'SOURCE', role: 'source', width: 'third', height: 'compact', signal: { protocol: 'SAMSUNG', code: '0xE0E0807F', bits: 32 } },
+      // Wiersz 2: odstęp, HDMI, odstęp
+      { id: `${p}-sp2`, label: '', role: 'spacer', width: 'third', height: 'compact', signal: { protocol: 'SAMSUNG', code: '0x0', bits: 32 } },
+      { id: `${p}-hdmi`, label: 'HDMI', role: 'custom', width: 'third', height: 'compact', signal: { protocol: 'SAMSUNG', code: '0xE0E0D12E', bits: 32 } },
+      { id: `${p}-sp3`, label: '', role: 'spacer', width: 'third', height: 'compact', signal: { protocol: 'SAMSUNG', code: '0x0', bits: 32 } },
+      // Wiersz 3–5: 1–9
+      { id: `${p}-1`, label: '1', role: 'custom', width: 'third', height: 'compact', signal: { protocol: 'SAMSUNG', code: '0xE0E020DF', bits: 32 } },
+      { id: `${p}-2`, label: '2', role: 'custom', width: 'third', height: 'compact', signal: { protocol: 'SAMSUNG', code: '0xE0E0A05F', bits: 32 } },
+      { id: `${p}-3`, label: '3', role: 'custom', width: 'third', height: 'compact', signal: { protocol: 'SAMSUNG', code: '0xE0E0609F', bits: 32 } },
+      { id: `${p}-4`, label: '4', role: 'custom', width: 'third', height: 'compact', signal: { protocol: 'SAMSUNG', code: '0xE0E010EF', bits: 32 } },
+      { id: `${p}-5`, label: '5', role: 'custom', width: 'third', height: 'compact', signal: { protocol: 'SAMSUNG', code: '0xE0E0906F', bits: 32 } },
+      { id: `${p}-6`, label: '6', role: 'custom', width: 'third', height: 'compact', signal: { protocol: 'SAMSUNG', code: '0xE0E050AF', bits: 32 } },
+      { id: `${p}-7`, label: '7', role: 'custom', width: 'third', height: 'compact', signal: { protocol: 'SAMSUNG', code: '0xE0E030CF', bits: 32 } },
+      { id: `${p}-8`, label: '8', role: 'custom', width: 'third', height: 'compact', signal: { protocol: 'SAMSUNG', code: '0xE0E0B04F', bits: 32 } },
+      { id: `${p}-9`, label: '9', role: 'custom', width: 'third', height: 'compact', signal: { protocol: 'SAMSUNG', code: '0xE0E0708F', bits: 32 } },
+      // Wiersz 6: TTX/MIX, 0, PRE-CH
+      { id: `${p}-ttx`, label: 'TTX/MIX', role: 'custom', width: 'third', height: 'compact', signal: { protocol: 'SAMSUNG', code: '0xE0E034CB', bits: 32 } },
+      { id: `${p}-0`, label: '0', role: 'custom', width: 'third', height: 'compact', signal: { protocol: 'SAMSUNG', code: '0xE0E08877', bits: 32 } },
+      { id: `${p}-prech`, label: 'PRE-CH', role: 'custom', width: 'third', height: 'compact', signal: { protocol: 'SAMSUNG', code: '0xE0E0C837', bits: 32 } },
+      // Wiersze 7–8: VOL +/- (podwójny), MUTE / CH LIST po środku, P +/- (podwójny)
+      { id: `${p}-vol`, label: 'VOL', role: 'dual', width: 'third', height: 'double', color: 'blue', dualOrientation: 'vertical', primaryLabel: '+', secondaryLabel: '-', signal: { protocol: 'SAMSUNG', code: '0xE0E0E01F', bits: 32 }, secondarySignal: { protocol: 'SAMSUNG', code: '0xE0E0D02F', bits: 32 } },
+      { id: `${p}-mute`, label: 'MUTE', role: 'mute', width: 'third', height: 'normal', signal: { protocol: 'SAMSUNG', code: '0xE0E0F00F', bits: 32 } },
+      { id: `${p}-ch`, label: 'P', role: 'dual', width: 'third', height: 'double', color: 'blue', dualOrientation: 'vertical', primaryLabel: '▲', secondaryLabel: '▼', signal: { protocol: 'SAMSUNG', code: '0xE0E048B7', bits: 32 }, secondarySignal: { protocol: 'SAMSUNG', code: '0xE0E008F7', bits: 32 } },
+      { id: `${p}-chlist`, label: 'CH LIST', role: 'custom', width: 'third', height: 'normal', signal: { protocol: 'SAMSUNG', code: '0xE0E0D629', bits: 32 } },
+      // Wiersz 9: CONTENT, MENU (zielony), GUIDE
+      { id: `${p}-content`, label: 'CONTENT', role: 'custom', width: 'third', height: 'compact', signal: { protocol: 'SAMSUNG', code: '0xE0E09C63', bits: 32 } },
+      { id: `${p}-menu`, label: 'MENU', role: 'menu', width: 'third', height: 'compact', color: 'emerald', signal: { protocol: 'SAMSUNG', code: '0xE0E058A7', bits: 32 } },
+      { id: `${p}-guide`, label: 'GUIDE', role: 'custom', width: 'third', height: 'compact', signal: { protocol: 'SAMSUNG', code: '0xE0E0F20D', bits: 32 } },
+      // Wiersz 10: TOOLS, ▲, INFO
+      { id: `${p}-tools`, label: 'TOOLS', role: 'custom', width: 'third', height: 'compact', signal: { protocol: 'SAMSUNG', code: '0xE0E0D22D', bits: 32 } },
+      { id: `${p}-up`, label: '▲', role: 'up', width: 'third', height: 'compact', signal: { protocol: 'SAMSUNG', code: '0xE0E006F9', bits: 32 } },
+      { id: `${p}-info`, label: 'INFO', role: 'info', width: 'third', height: 'compact', signal: { protocol: 'SAMSUNG', code: '0xE0E0F807', bits: 32 } },
+      // Wiersz 11: ◀, OK, ▶
+      { id: `${p}-left`, label: '◀', role: 'left', width: 'third', height: 'compact', signal: { protocol: 'SAMSUNG', code: '0xE0E0A659', bits: 32 } },
+      { id: `${p}-ok`, label: 'OK', role: 'ok', width: 'third', height: 'compact', signal: { protocol: 'SAMSUNG', code: '0xE0E016E9', bits: 32 } },
+      { id: `${p}-right`, label: '▶', role: 'right', width: 'third', height: 'compact', signal: { protocol: 'SAMSUNG', code: '0xE0E046B9', bits: 32 } },
+      // Wiersz 12: RETURN, ▼, EXIT
+      { id: `${p}-return`, label: 'RETURN', role: 'back', width: 'third', height: 'compact', signal: { protocol: 'SAMSUNG', code: '0xE0E01AE5', bits: 32 } },
+      { id: `${p}-down`, label: '▼', role: 'down', width: 'third', height: 'compact', signal: { protocol: 'SAMSUNG', code: '0xE0E08679', bits: 32 } },
+      { id: `${p}-exit`, label: 'EXIT', role: 'custom', width: 'third', height: 'compact', signal: { protocol: 'SAMSUNG', code: '0xE0E0B44B', bits: 32 } },
+      // Wiersz 13: kolorowe przyciski A / B / C / D
+      { id: `${p}-a`, label: 'A', role: 'custom', width: 'quarter', height: 'compact', color: 'red', signal: { protocol: 'SAMSUNG', code: '0xE0E036C9', bits: 32 } },
+      { id: `${p}-b`, label: 'B', role: 'custom', width: 'quarter', height: 'compact', color: 'emerald', signal: { protocol: 'SAMSUNG', code: '0xE0E028D7', bits: 32 } },
+      { id: `${p}-c`, label: 'C', role: 'custom', width: 'quarter', height: 'compact', color: 'amber', signal: { protocol: 'SAMSUNG', code: '0xE0E0A857', bits: 32 } },
+      { id: `${p}-d`, label: 'D', role: 'custom', width: 'quarter', height: 'compact', color: 'blue', signal: { protocol: 'SAMSUNG', code: '0xE0E06897', bits: 32 } },
+      // Wiersz 14: P.MODE, SRS, DUAL I-II
+      { id: `${p}-pmode`, label: 'P.MODE', role: 'custom', width: 'third', height: 'compact', signal: { protocol: 'SAMSUNG', code: '0xE0E014EB', bits: 32 } },
+      { id: `${p}-srs`, label: 'SRS', role: 'custom', width: 'third', height: 'compact', signal: { protocol: 'SAMSUNG', code: '0xE0E07689', bits: 32 } },
+      { id: `${p}-dual`, label: 'DUAL I-II', role: 'custom', width: 'third', height: 'compact', signal: { protocol: 'SAMSUNG', code: '0xE0E000FF', bits: 32 } },
+      // Wiersz 15: E-MANUAL, P.SIZE, AD/SUBT.
+      { id: `${p}-emanual`, label: 'E-MANUAL', role: 'custom', width: 'third', height: 'compact', signal: { protocol: 'SAMSUNG', code: '0xE0E0FC03', bits: 32 } },
+      { id: `${p}-psize`, label: 'P.SIZE', role: 'custom', width: 'third', height: 'compact', signal: { protocol: 'SAMSUNG', code: '0xE0E07C83', bits: 32 } },
+      { id: `${p}-subt`, label: 'AD/SUBT.', role: 'custom', width: 'third', height: 'compact', signal: { protocol: 'SAMSUNG', code: '0xE0E0A45B', bits: 32 } },
+      // Wiersz 16: przewijanie / pauza
+      { id: `${p}-rew`, label: '◀◀', role: 'custom', width: 'third', height: 'compact', signal: { protocol: 'SAMSUNG', code: '0xE0E0A25D', bits: 32 } },
+      { id: `${p}-pause`, label: 'Pause', role: 'custom', width: 'third', height: 'compact', customIcon: 'pause', signal: { protocol: 'SAMSUNG', code: '0xE0E052AD', bits: 32 } },
+      { id: `${p}-ff`, label: '▶▶', role: 'custom', width: 'third', height: 'compact', signal: { protocol: 'SAMSUNG', code: '0xE0E012ED', bits: 32 } },
+      // Wiersz 17: nagrywanie / play / stop
+      { id: `${p}-rec`, label: '● REC', role: 'custom', width: 'third', height: 'compact', color: 'red', signal: { protocol: 'SAMSUNG', code: '0xE0E0926D', bits: 32 } },
+      { id: `${p}-play`, label: 'Play', role: 'custom', width: 'third', height: 'compact', customIcon: 'play', signal: { protocol: 'SAMSUNG', code: '0xE0E0E21D', bits: 32 } },
+      { id: `${p}-stop`, label: 'Stop', role: 'stop', width: 'third', height: 'compact', customIcon: 'stop', signal: { protocol: 'SAMSUNG', code: '0xE0E0629D', bits: 32 } },
+    ],
+  },
+  {
     id: 'tv_lg',
     label: 'TV LG (NEC)',
     defaultName: 'Telewizor LG',

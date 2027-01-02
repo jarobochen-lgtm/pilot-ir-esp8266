@@ -123,7 +123,7 @@ function loadInitialDevices(): { devices: RemoteDevice[]; activeId: string } {
 }
 
 export default function App() {
-  const { lang, t, tPlural } = useI18n();
+  const { intlLocale, t, tPlural } = useI18n();
   const [initialState] = useState(() => loadInitialDevices());
   const [appMode, setAppMode] = useState<AppExperienceMode>(() => detectInitialAppMode());
   const [activeTab, setActiveTab] = useState<AppTab>('remote');
@@ -680,9 +680,7 @@ export default function App() {
           setLogs((prev) => [
             {
               id: `tx-${Date.now()}`,
-              timestamp: new Date().toLocaleTimeString(
-                ({ pl: 'pl-PL', en: 'en-US', de: 'de-DE', fr: 'fr-FR', uk: 'uk-UA' } as const)[lang]
-              ),
+              timestamp: new Date().toLocaleTimeString(intlLocale),
               deviceName: t('msg.macroLogDevice', { room: resolvedSteps[0].dev.room }),
               buttonLabel: macro.name,
               signal: resolvedSteps[0].sig,
@@ -793,9 +791,7 @@ export default function App() {
     const targetUrl = res.resolvedUrl ?? targetConn.endpointUrl;
     const entry: TransmissionEntry = {
       id: `tx-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      timestamp: new Date().toLocaleTimeString(
-        ({ pl: 'pl-PL', en: 'en-US', de: 'de-DE', fr: 'fr-FR', uk: 'uk-UA' } as const)[lang]
-      ),
+      timestamp: new Date().toLocaleTimeString(intlLocale),
       deviceName: device.name,
       buttonLabel: button.label,
       signal: button.signal,

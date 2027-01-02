@@ -21,7 +21,6 @@
   "app.understand": "Got it",
   "app.language": "Language",
   "app.languageName": "English",
-
   "nav.remote": "Remote",
   "nav.remoteMobile": "Remote",
   "nav.learn": "Learn IR",
@@ -33,7 +32,6 @@
   "nav.firmwareMobile": ".ino Code",
   "nav.simulator": "PWA Simulator",
   "nav.simulatorMobile": "Simulator",
-
   "plural.remote_one": "{count} remote",
   "plural.remote_few": "{count} remotes",
   "plural.remote_many": "{count} remotes",
@@ -62,7 +60,6 @@
   "plural.binding_few": "{count} buttons",
   "plural.binding_many": "{count} buttons",
   "plural.binding_other": "{count} buttons",
-
   "ac.off": "OFF",
   "ac.fan": "Fan",
   "ac.swing": "Swing",
@@ -77,7 +74,6 @@
   "ac.fan.low": "Low",
   "ac.fan.medium": "Medium",
   "ac.fan.high": "High",
-
   "conn.title": "ESP8266 Connection",
   "conn.subtitle": "Choose operating mode or test the module IP address on your Wi-Fi network.",
   "conn.modeLabel": "Operating mode",
@@ -95,7 +91,6 @@
   "conn.infoStaIp": "STA IP (router)",
   "conn.infoMdns": "mDNS",
   "conn.infoUptime": "Uptime",
-
   "remote.allRooms": "All",
   "remote.roomsBtn": "Rooms",
   "remote.roomsBtnStudio": "Rooms / ESP",
@@ -221,7 +216,6 @@
   "remote.logsEmpty": "Press any button on the remote to send an IR frame and inspect transmission details.",
   "remote.logsOk": "OK",
   "remote.logsErr": "Error",
-
   "grid.spacerLabel": "Spacer",
   "grid.spacerLong": "Empty space (spacer)",
   "grid.spacerHiddenHint": "Hidden outside edit mode",
@@ -311,7 +305,6 @@
   "grid.bits2Aria": "Bits 2",
   "grid.prontoLabel": "Paste Pronto HEX (0000 ...)",
   "grid.decode": "Decode",
-
   "extras.macros": "Macros",
   "extras.sleepTimer": "Sleep timer",
   "extras.timerRemaining": "Timer {time}",
@@ -347,7 +340,6 @@
   "extras.timerSetPreview": "Timer preview started ({minutes} min).",
   "extras.timerSetError": "Failed to schedule timer on ESP8266.",
   "extras.timerActiveLabel": "ESP8266 countdown",
-
   "rooms.modalTitle": "Rooms & ESP8266 Addresses",
   "rooms.modalSubtitle": "Assign a separate ESP8266 module to each room.",
   "rooms.empty": "No rooms saved yet. Add your first room below.",
@@ -368,7 +360,6 @@
   "rooms.errEmpty": "Room name cannot be empty.",
   "rooms.errEmptyNew": "Enter a room name (e.g. Kitchen, Office).",
   "rooms.errDuplicate": "A room with this name already exists.",
-
   "learn.title": "Learn IR codes from original remote",
   "learn.subtitle": "TSOP4838 / VS1838B receiver captures 38 kHz pulses via ESP8266.",
   "learn.startListen": "Start listening",
@@ -406,7 +397,6 @@
   "learn.newBtnPlaceholder": "e.g. HDMI 2 or Smart TV",
   "learn.saveBtn": "Save code to remote",
   "learn.savedMsg": "Saved signal {protocol} ({code}) to \"{device}\".",
-
   "ap.titlePilot": "ESP8266 Wi-Fi (AP) & Hardware Settings",
   "ap.titleStudio": "ESP8266 Access Point (AP) Configuration",
   "ap.subtitle": "ESP8266 creates its own Wi-Fi network. Connect your phone to control devices without a router or internet.",
@@ -482,6 +472,17 @@
   "ap.prefsTitle": "Preferences & OTA Update",
   "ap.langTitle": "Interface language",
   "ap.langSubtitle": "App version {version}. Additional languages load on demand.",
+  "ap.updateTitle": "App Updates",
+  "ap.updateSubtitle": "Check GitHub Releases for a newer version (current: {version}).",
+  "ap.updateCheck": "Check for updates",
+  "ap.updateChecking": "Checking...",
+  "ap.updateAvailable": "New version available: {version}",
+  "ap.updateUpToDate": "You are up to date ({version}).",
+  "ap.updateNoRelease": "No published releases found on GitHub.",
+  "ap.updateRateLimited": "GitHub API rate limit reached. Try again later.",
+  "ap.updateError": "Could not check for updates (offline or GitHub error).",
+  "ap.updateDownloadApk": "Download APK",
+  "ap.updateOpenRelease": "Open on GitHub",
   "ap.hapticsTitle": "Vibration (haptics)",
   "ap.hapticsSubtitle": "Short pulse on send and longer pulse on IR capture.",
   "ap.hapticsTest": "Test",
@@ -499,7 +500,6 @@
   "ap.otaDescPrefix": "Upload a",
   "ap.otaDescMid": "file in your browser without a USB cable at",
   "ap.otaDescIde": "(or via Arduino IDE network port",
-
   "fw.title": "ESP8266 Firmware ({file})",
   "fw.copy": "Copy",
   "fw.copied": "Copied",
@@ -532,7 +532,18 @@
   "fw.step4Or": "(or",
   "fw.step5Prefix": "Subsequent updates can be flashed wirelessly (OTA) at",
   "fw.step5Mid": "(or by IP), or directly from Arduino IDE (network port",
-
+  "fw.svg.title": "Wiring Schematic — ESP8266, IR Transmitter & Receiver",
+  "fw.svg.rxSubtitle": "IR receiver {khz} kHz",
+  "fw.svg.ledLabel": "D1  IR LED 940 nm",
+  "fw.svg.foot1": "* R2 limits IR LED current (typically 10–47 Ω at +5 V). Without R2, the LED and transistor may be damaged.",
+  "fw.svg.foot2": "Common GND for ESP8266, Q1 emitter and TSOP4838. Assigned pins: TX {tx} / RX {rx}.",
+  "fw.svg.customBoard": "Custom GPIO config",
+  "fw.svg.examplesLabel": "GPIO examples:",
+  "fw.svg.exampleDefault": "NodeMCU / D1 Mini (D2 / D5)",
+  "fw.svg.exampleAltPins": "NodeMCU alt. (D6 / D7)",
+  "fw.svg.exampleEsp01": "ESP-01 (GPIO2 / GPIO0)",
+  "fw.svg.exampleCustom": "Custom (GPIO12 / GPIO13)",
+  "fw.svg.pinConflict": "Warning: TX and RX use the same pin (GPIO{pin}). Choose two different pins.",
   "sim.title": "Android PWA App Simulator",
   "sim.subtitle": "Preview the home screen icon, launching without browser chrome (Standalone), offline mode, and live button layout & sizing inside the PWA.",
   "sim.wifiOffline": "Wi-Fi: {ssid} (No internet)",
@@ -568,14 +579,12 @@
   "sim.manifestIcons": "Android / iOS icons",
   "sim.manifestLayoutEdit": "Button layout editing",
   "sim.manifestLayoutEditVal": "Drag or ← → arrows · 5 widths · 4 heights",
-
   "importModal.title": "Select remotes to import",
   "importModal.file": "File: {name}",
   "importModal.selected": "Selected:",
   "importModal.selectAll": "Select all",
   "importModal.deselectAll": "Deselect all",
   "importModal.confirm": "Import ({count})",
-
   "dbModal.title": "IR Remote Database Browser",
   "dbModal.subtitle": "Search .ir (Flipper Zero) and .json files and pick individual codes",
   "dbModal.selectSourceAria": "Select remote database",
@@ -599,7 +608,6 @@
   "dbModal.backToList": "Back to list",
   "dbModal.appendToActive": "Add to \"{name}\" ({count})",
   "dbModal.importAsNew": "Import as new remote ({count})",
-
   "pwa.install": "Install app (PWA)",
   "pwa.installIos": "Install on iPhone / iPad",
   "pwa.installAndroid": "Install on Android (PWA)",
@@ -608,10 +616,12 @@
   "pwa.iosStep2Action": "Add to Home Screen",
   "pwa.androidStep1Prefix": "Chrome →",
   "pwa.androidStep1Action": "Install app",
-
   "tpl.tv_samsung.label": "TV Samsung (SAMSUNG)",
   "tpl.tv_samsung.defaultName": "Samsung TV",
   "tpl.tv_samsung.description": "Power, volume, channels, D-Pad navigation, HDMI, Smart",
+  "tpl.tv_samsung_aa59.label": "TV Samsung AA59 / UN60JU (SAMSUNG)",
+  "tpl.tv_samsung_aa59.defaultName": "Samsung UN60JU (AA59)",
+  "tpl.tv_samsung_aa59.description": "Full AA59-00483A photo layout: keypad, VOL/P rockers, D-Pad, A/B/C/D and media",
   "tpl.tv_lg.label": "TV LG (NEC)",
   "tpl.tv_lg.defaultName": "LG TV",
   "tpl.tv_lg.description": "Standard LG NEC codes: power, D-Pad, volume, channels, Home",

@@ -21,7 +21,6 @@
   "app.understand": "Verstanden",
   "app.language": "Sprache",
   "app.languageName": "Deutsch",
-
   "nav.remote": "Fernbedienung",
   "nav.remoteMobile": "FB",
   "nav.learn": "IR lernen",
@@ -33,7 +32,6 @@
   "nav.firmwareMobile": ".ino-Code",
   "nav.simulator": "PWA-Simulator",
   "nav.simulatorMobile": "Simulator",
-
   "plural.remote_one": "{count} Fernbedienung",
   "plural.remote_few": "{count} Fernbedienungen",
   "plural.remote_many": "{count} Fernbedienungen",
@@ -62,7 +60,6 @@
   "plural.binding_few": "{count} Tasten",
   "plural.binding_many": "{count} Tasten",
   "plural.binding_other": "{count} Tasten",
-
   "ac.off": "AUS",
   "ac.fan": "Lüfter",
   "ac.swing": "Swing",
@@ -77,7 +74,6 @@
   "ac.fan.low": "Niedrig",
   "ac.fan.medium": "Mittel",
   "ac.fan.high": "Hoch",
-
   "conn.title": "ESP8266-Verbindung",
   "conn.subtitle": "Wählen Sie den Betriebsmodus oder testen Sie die IP-Adresse des Moduls im WLAN.",
   "conn.modeLabel": "Betriebsmodus",
@@ -95,7 +91,6 @@
   "conn.infoStaIp": "STA-IP (Router)",
   "conn.infoMdns": "mDNS",
   "conn.infoUptime": "Laufzeit",
-
   "remote.allRooms": "Alle",
   "remote.roomsBtn": "Räume",
   "remote.roomsBtnStudio": "Räume / ESP",
@@ -221,7 +216,6 @@
   "remote.logsEmpty": "Drücken Sie eine beliebige Taste auf der Fernbedienung, um ein IR-Signal zu senden und Details anzuzeigen.",
   "remote.logsOk": "OK",
   "remote.logsErr": "Fehler",
-
   "grid.spacerLabel": "Abstand",
   "grid.spacerLong": "Leeres Feld (Abstand)",
   "grid.spacerHiddenHint": "Außerhalb der Bearbeitung ausgeblendet",
@@ -311,7 +305,6 @@
   "grid.bits2Aria": "Bits 2",
   "grid.prontoLabel": "Pronto HEX einfügen (0000 ...)",
   "grid.decode": "Dekodieren",
-
   "extras.macros": "Makros",
   "extras.sleepTimer": "Sleep-Timer",
   "extras.timerRemaining": "Timer {time}",
@@ -347,7 +340,6 @@
   "extras.timerSetPreview": "Timer-Vorschau gestartet ({minutes} Min.).",
   "extras.timerSetError": "Timer konnte auf ESP8266 nicht geplant werden.",
   "extras.timerActiveLabel": "ESP8266-Countdown",
-
   "rooms.modalTitle": "Räume & ESP8266-Adressen",
   "rooms.modalSubtitle": "Weisen Sie jedem Raum ein eigenes ESP8266-Modul zu.",
   "rooms.empty": "Noch keine Räume gespeichert. Fügen Sie unten Ihren ersten Raum hinzu.",
@@ -368,7 +360,6 @@
   "rooms.errEmpty": "Der Raumname darf nicht leer sein.",
   "rooms.errEmptyNew": "Geben Sie einen Raumnamen ein (z. B. Küche, Büro).",
   "rooms.errDuplicate": "Ein Raum mit diesem Namen existiert bereits.",
-
   "learn.title": "IR-Codes von Original-Fernbedienung lernen",
   "learn.subtitle": "Der TSOP4838 / VS1838B-Empfänger erfasst 38-kHz-Pulse über ESP8266.",
   "learn.startListen": "Empfang starten",
@@ -406,7 +397,6 @@
   "learn.newBtnPlaceholder": "z. B. HDMI 2 oder Smart TV",
   "learn.saveBtn": "Code speichern",
   "learn.savedMsg": "Signal {protocol} ({code}) in „{device}“ gespeichert.",
-
   "ap.titlePilot": "ESP8266 WLAN (AP) & Hardware-Einstellungen",
   "ap.titleStudio": "ESP8266 Access-Point (AP)-Konfiguration",
   "ap.subtitle": "Der ESP8266 erstellt ein eigenes WLAN. Verbinden Sie Ihr Smartphone, um Geräte ohne Router oder Internet zu steuern.",
@@ -482,6 +472,17 @@
   "ap.prefsTitle": "Präferenzen & OTA-Update",
   "ap.langTitle": "Sprache der Oberfläche",
   "ap.langSubtitle": "App-Version {version}. Zusätzliche Sprachen werden bei Bedarf geladen.",
+  "ap.updateTitle": "App-Updates",
+  "ap.updateSubtitle": "Auf GitHub Releases nach einer neueren Version suchen (aktuell: {version}).",
+  "ap.updateCheck": "Nach Updates suchen",
+  "ap.updateChecking": "Suche...",
+  "ap.updateAvailable": "Neue Version verfügbar: {version}",
+  "ap.updateUpToDate": "Sie nutzen die neueste Version ({version}).",
+  "ap.updateNoRelease": "Keine veröffentlichten Releases auf GitHub gefunden.",
+  "ap.updateRateLimited": "GitHub-API-Limit erreicht. Bitte später erneut versuchen.",
+  "ap.updateError": "Update-Prüfung fehlgeschlagen (offline oder GitHub-Fehler).",
+  "ap.updateDownloadApk": "APK herunterladen",
+  "ap.updateOpenRelease": "Auf GitHub öffnen",
   "ap.hapticsTitle": "Vibration (Haptik)",
   "ap.hapticsSubtitle": "Kurzer Impuls beim Senden und längerer Impuls beim IR-Empfang.",
   "ap.hapticsTest": "Test",
@@ -499,7 +500,6 @@
   "ap.otaDescPrefix": "Laden Sie eine",
   "ap.otaDescMid": "-Datei ohne USB-Kabel im Browser hoch unter",
   "ap.otaDescIde": "(oder über den Netzwerkport in der Arduino IDE",
-
   "fw.title": "ESP8266-Firmware ({file})",
   "fw.copy": "Kopieren",
   "fw.copied": "Kopiert",
@@ -532,7 +532,18 @@
   "fw.step4Or": "(oder",
   "fw.step5Prefix": "Weitere Updates können kabellos (OTA) unter",
   "fw.step5Mid": "(oder per IP) oder direkt in der Arduino IDE (Netzwerkport",
-
+  "fw.svg.title": "Schaltplan — ESP8266, IR-Sender und -Empfänger",
+  "fw.svg.rxSubtitle": "IR-Empfänger {khz} kHz",
+  "fw.svg.ledLabel": "D1  IR-LED 940 nm",
+  "fw.svg.foot1": "* R2 begrenzt den IR-LED-Strom (typ. 10–47 Ω bei +5 V). Ohne R2 können LED und Transistor beschädigt werden.",
+  "fw.svg.foot2": "Gemeinsame Masse für ESP8266, Emitter Q1 und TSOP4838. Aktive Pins: TX {tx} / RX {rx}.",
+  "fw.svg.customBoard": "Eigene GPIO-Konfiguration",
+  "fw.svg.examplesLabel": "GPIO-Beispiele:",
+  "fw.svg.exampleDefault": "NodeMCU / D1 Mini (D2 / D5)",
+  "fw.svg.exampleAltPins": "NodeMCU alt. (D6 / D7)",
+  "fw.svg.exampleEsp01": "ESP-01 (GPIO2 / GPIO0)",
+  "fw.svg.exampleCustom": "Eigen (GPIO12 / GPIO13)",
+  "fw.svg.pinConflict": "Hinweis: TX und RX nutzen denselben Pin (GPIO{pin}). Wählen Sie zwei verschiedene Pins.",
   "sim.title": "Android-PWA-App-Simulator",
   "sim.subtitle": "Vorschau von Startbildschirm-Symbol, Start ohne Browserleiste (Standalone), Offlinemodus sowie Live-Bearbeitung des Tastenlayouts.",
   "sim.wifiOffline": "WLAN: {ssid} (Kein Internet)",
@@ -568,14 +579,12 @@
   "sim.manifestIcons": "Android- / iOS-Symbole",
   "sim.manifestLayoutEdit": "Tastenlayout bearbeiten",
   "sim.manifestLayoutEditVal": "Ziehen oder ← → Pfeile · 5 Breiten · 4 Höhen",
-
   "importModal.title": "Fernbedienungen zum Import wählen",
   "importModal.file": "Datei: {name}",
   "importModal.selected": "Ausgewählt:",
   "importModal.selectAll": "Alle wählen",
   "importModal.deselectAll": "Auswahl aufheben",
   "importModal.confirm": "Importieren ({count})",
-
   "dbModal.title": "IR-Fernbedienungsdatenbank",
   "dbModal.subtitle": ".ir- (Flipper Zero) und .json-Dateien durchsuchen und einzelne Codes auswählen",
   "dbModal.selectSourceAria": "Datenbank auswählen",
@@ -599,7 +608,6 @@
   "dbModal.backToList": "Zurück zur Liste",
   "dbModal.appendToActive": "Zu „{name}“ hinzufügen ({count})",
   "dbModal.importAsNew": "Als neue FB importieren ({count})",
-
   "pwa.install": "App installieren (PWA)",
   "pwa.installIos": "Auf iPhone / iPad installieren",
   "pwa.installAndroid": "Auf Android installieren (PWA)",
@@ -608,10 +616,12 @@
   "pwa.iosStep2Action": "Zum Home-Bildschirm",
   "pwa.androidStep1Prefix": "Chrome →",
   "pwa.androidStep1Action": "App installieren",
-
   "tpl.tv_samsung.label": "TV Samsung (SAMSUNG)",
   "tpl.tv_samsung.defaultName": "Samsung TV",
   "tpl.tv_samsung.description": "Power, Lautstärke, Kanäle, D-Pad-Navigation, HDMI, Smart",
+  "tpl.tv_samsung_aa59.label": "TV Samsung AA59 / UN60JU (SAMSUNG)",
+  "tpl.tv_samsung_aa59.defaultName": "Samsung UN60JU (AA59)",
+  "tpl.tv_samsung_aa59.description": "Volles AA59-00483A-Layout: Ziffern, VOL/P-Wippen, D-Pad, A/B/C/D und Medien",
   "tpl.tv_lg.label": "TV LG (NEC)",
   "tpl.tv_lg.defaultName": "LG TV",
   "tpl.tv_lg.description": "Standard-LG-NEC-Codes: Power, D-Pad, Lautstärke, Kanäle, Home",

@@ -21,7 +21,6 @@
   "app.understand": "Rozumiem",
   "app.language": "Język",
   "app.languageName": "Polski",
-
   "nav.remote": "Pilot",
   "nav.remoteMobile": "Pilot",
   "nav.learn": "Uczenie IR",
@@ -33,7 +32,6 @@
   "nav.firmwareMobile": "Kod .ino",
   "nav.simulator": "Symulator PWA",
   "nav.simulatorMobile": "Symulator",
-
   "plural.remote_one": "{count} pilot",
   "plural.remote_few": "{count} piloty",
   "plural.remote_many": "{count} pilotów",
@@ -62,7 +60,6 @@
   "plural.binding_few": "{count} przycisków",
   "plural.binding_many": "{count} przycisków",
   "plural.binding_other": "{count} przycisku",
-
   "ac.off": "WYŁ.",
   "ac.fan": "Nawiew",
   "ac.swing": "Żaluzje",
@@ -77,7 +74,6 @@
   "ac.fan.low": "Niski",
   "ac.fan.medium": "Średni",
   "ac.fan.high": "Wysoki",
-
   "conn.title": "Połączenie z ESP8266",
   "conn.subtitle": "Wybierz tryb pracy lub przetestuj adres IP modułu w sieci Wi-Fi.",
   "conn.modeLabel": "Tryb działania",
@@ -95,7 +91,6 @@
   "conn.infoStaIp": "IP STA (router)",
   "conn.infoMdns": "mDNS",
   "conn.infoUptime": "Czas pracy",
-
   "remote.allRooms": "Wszystkie",
   "remote.roomsBtn": "Pokoje",
   "remote.roomsBtnStudio": "Pokoje / ESP",
@@ -221,7 +216,6 @@
   "remote.logsEmpty": "Naciśnij dowolny przycisk na pilocie, aby wysłać ramkę IR i zobaczyć szczegóły transmisji.",
   "remote.logsOk": "OK",
   "remote.logsErr": "Błąd",
-
   "grid.spacerLabel": "Puste pole",
   "grid.spacerLong": "Puste pole (odstęp)",
   "grid.spacerHiddenHint": "Niewidoczne poza edycją",
@@ -311,7 +305,6 @@
   "grid.bits2Aria": "Bity 2",
   "grid.prontoLabel": "Wklej Pronto HEX (0000 ...)",
   "grid.decode": "Dekoduj",
-
   "extras.macros": "Makra",
   "extras.sleepTimer": "Timer uśpienia",
   "extras.timerRemaining": "Timer {time}",
@@ -347,7 +340,6 @@
   "extras.timerSetPreview": "Podgląd timera uruchomiony ({minutes} min).",
   "extras.timerSetError": "Nie udało się ustawić timera w ESP8266.",
   "extras.timerActiveLabel": "Odliczanie na ESP8266",
-
   "rooms.modalTitle": "Pomieszczenia i adresy ESP8266",
   "rooms.modalSubtitle": "Przypisz osobny moduł ESP8266 do każdego pokoju.",
   "rooms.empty": "Brak zapisanych pomieszczeń. Dodaj pierwsze pomieszczenie poniżej.",
@@ -368,7 +360,6 @@
   "rooms.errEmpty": "Nazwa pomieszczenia nie może być pusta.",
   "rooms.errEmptyNew": "Podaj nazwę pomieszczenia (np. Kuchnia, Biuro).",
   "rooms.errDuplicate": "Pomieszczenie o tej nazwie już istnieje.",
-
   "learn.title": "Uczenie kodów IR z oryginalnego pilota",
   "learn.subtitle": "Odbiornik podczerwieni TSOP4838 / VS1838B rejestruje impulsy 38 kHz przez ESP8266.",
   "learn.startListen": "Rozpocznij nasłuch",
@@ -406,7 +397,6 @@
   "learn.newBtnPlaceholder": "np. HDMI 2 lub Smart TV",
   "learn.saveBtn": "Zapisz kod na pilocie",
   "learn.savedMsg": "Zapisano sygnał {protocol} ({code}) w urządzeniu „{device}”.",
-
   "ap.titlePilot": "Ustawienia sieci Wi-Fi ESP8266 (AP) i sprzętu",
   "ap.titleStudio": "Konfiguracja ESP8266 w trybie Access Point (AP)",
   "ap.subtitle": "ESP8266 tworzy własną sieć Wi-Fi. Połącz telefon z tą siecią, aby sterować pilotem bez routera i internetu.",
@@ -482,6 +472,17 @@
   "ap.prefsTitle": "Preferencje i aktualizacja OTA",
   "ap.langTitle": "Język interfejsu",
   "ap.langSubtitle": "Wersja aplikacji {version}. Kolejne języki ładują się dynamicznie.",
+  "ap.updateTitle": "Aktualizacje aplikacji",
+  "ap.updateSubtitle": "Sprawdź na GitHub Releases, czy jest nowsza wersja (obecna: {version}).",
+  "ap.updateCheck": "Sprawdź aktualizacje",
+  "ap.updateChecking": "Sprawdzanie...",
+  "ap.updateAvailable": "Dostępna nowa wersja: {version}",
+  "ap.updateUpToDate": "Masz najnowszą wersję ({version}).",
+  "ap.updateNoRelease": "Brak opublikowanych wydań na GitHubie.",
+  "ap.updateRateLimited": "Przekroczono limit zapytań GitHub API. Spróbuj później.",
+  "ap.updateError": "Nie udało się sprawdzić aktualizacji (brak internetu lub błąd GitHuba).",
+  "ap.updateDownloadApk": "Pobierz APK",
+  "ap.updateOpenRelease": "Otwórz na GitHubie",
   "ap.hapticsTitle": "Wibracje (haptyka)",
   "ap.hapticsSubtitle": "Krótki puls przy wysyłaniu i dłuższy po odebraniu kodu IR.",
   "ap.hapticsTest": "Testuj",
@@ -499,7 +500,6 @@
   "ap.otaDescPrefix": "Wgraj plik",
   "ap.otaDescMid": "przez przeglądarkę bez kabla USB pod adresem",
   "ap.otaDescIde": "(lub z Arduino IDE przez sieć",
-
   "fw.title": "Firmware ESP8266 ({file})",
   "fw.copy": "Kopiuj",
   "fw.copied": "Skopiowano",
@@ -532,7 +532,18 @@
   "fw.step4Or": "(lub",
   "fw.step5Prefix": "Kolejne aktualizacje możesz wgrywać bezprzewodowo (OTA) pod adresem",
   "fw.step5Mid": "(lub po IP) albo bezpośrednio z Arduino IDE (port sieciowy",
-
+  "fw.svg.title": "Schemat połączeń — ESP8266, nadajnik i odbiornik IR",
+  "fw.svg.rxSubtitle": "odbiornik IR {khz} kHz",
+  "fw.svg.ledLabel": "D1  LED IR 940 nm",
+  "fw.svg.foot1": "* R2 ogranicza prąd diody IR (typowo 10–47 Ω przy +5 V). Bez R2 dioda i tranzystor mogą ulec uszkodzeniu.",
+  "fw.svg.foot2": "Masa ESP8266, emitera Q1 i TSOP4838 wspólna. Aktualne piny: TX {tx} / RX {rx}.",
+  "fw.svg.customBoard": "Własna konfiguracja GPIO",
+  "fw.svg.examplesLabel": "Przykłady pinów GPIO:",
+  "fw.svg.exampleDefault": "NodeMCU / D1 Mini (D2 / D5)",
+  "fw.svg.exampleAltPins": "NodeMCU alt. (D6 / D7)",
+  "fw.svg.exampleEsp01": "ESP-01 (GPIO2 / GPIO0)",
+  "fw.svg.exampleCustom": "Własne (GPIO12 / GPIO13)",
+  "fw.svg.pinConflict": "Uwaga: TX i RX wskazują na ten sam pin (GPIO{pin}). Wybierz dwa różne piny.",
   "sim.title": "Symulator aplikacji PWA na Androida",
   "sim.subtitle": "Przetestuj ekran główny z ikoną, uruchamianie bez paska przeglądarki (Standalone), tryb offline oraz bezpośrednią edycję układu i rozmiaru przycisków w PWA.",
   "sim.wifiOffline": "Wi-Fi: {ssid} (Brak internetu)",
@@ -568,14 +579,12 @@
   "sim.manifestIcons": "Ikony Android / iOS",
   "sim.manifestLayoutEdit": "Edycja układu przycisków",
   "sim.manifestLayoutEditVal": "Przeciągnij lub strzałki ← → · 5 szerokości · 4 wysokości",
-
   "importModal.title": "Wybierz piloty do importu",
   "importModal.file": "Plik: {name}",
   "importModal.selected": "Zaznaczono:",
   "importModal.selectAll": "Zaznacz wszystkie",
   "importModal.deselectAll": "Odznacz wszystkie",
   "importModal.confirm": "Importuj ({count})",
-
   "dbModal.title": "Przeglądarka baz pilotów IR",
   "dbModal.subtitle": "Wyszukuj pliki .ir (Flipper Zero) oraz .json i wybieraj konkretne kody",
   "dbModal.selectSourceAria": "Wybierz bazę pilotów",
@@ -599,7 +608,6 @@
   "dbModal.backToList": "Wróć do listy",
   "dbModal.appendToActive": "Dodaj do „{name}” ({count})",
   "dbModal.importAsNew": "Importuj jako nowy pilot ({count})",
-
   "pwa.install": "Zainstaluj aplikację (PWA)",
   "pwa.installIos": "Zainstaluj na iPhone / iPad",
   "pwa.installAndroid": "Instalacja na Androidzie (PWA)",
@@ -608,10 +616,12 @@
   "pwa.iosStep2Action": "Do ekranu początkowego",
   "pwa.androidStep1Prefix": "Chrome →",
   "pwa.androidStep1Action": "Zainstaluj aplikację",
-
   "tpl.tv_samsung.label": "TV Samsung (SAMSUNG)",
   "tpl.tv_samsung.defaultName": "Telewizor Samsung",
   "tpl.tv_samsung.description": "Zasilanie, głośność, kanały, nawigacja D-Pad, HDMI, Smart",
+  "tpl.tv_samsung_aa59.label": "TV Samsung AA59 / UN60JU (SAMSUNG)",
+  "tpl.tv_samsung_aa59.defaultName": "Samsung UN60JU (AA59)",
+  "tpl.tv_samsung_aa59.description": "Pełny układ wg zdjęcia pilota AA59-00483A: numery, VOL/P, D-Pad, A/B/C/D i media",
   "tpl.tv_lg.label": "TV LG (NEC)",
   "tpl.tv_lg.defaultName": "Telewizor LG",
   "tpl.tv_lg.description": "Standardowe kody LG NEC: zasilanie, D-Pad, głośność, kanały, Home",

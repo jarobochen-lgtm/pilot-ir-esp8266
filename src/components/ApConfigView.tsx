@@ -5,10 +5,12 @@ import {
   Database,
   DoorOpen,
   Download,
+  ExternalLink,
   Eye,
   EyeOff,
   Globe,
   Plus,
+  RefreshCw,
   RotateCcw,
   Send,
   Trash2,
@@ -32,8 +34,13 @@ import { isWakeLockSupported } from '../hooks/useWakeLock';
 import { DEFAULT_IR_DATABASES, parseDatabaseUrl } from '../utils/irDatabaseClient';
 import { sanitizeMdnsHostname } from '../utils/espFirmware';
 import { filterIpv4Input, isValidIpv4 } from '../utils/networkValidation';
+import {
+  type AppUpdateResult,
+  checkForAppUpdate,
+  RELEASES_PAGE_URL,
+} from '../utils/appUpdater';
 import { RoomManagerList } from './RoomManager';
-import { APP_VERSION, SUPPORTED_LANGUAGES, useI18n } from '../i18n';
+import { APP_VERSION, useI18n } from '../i18n';
 
 interface ApConfigViewProps {
   config: APConfig;
@@ -98,7 +105,7 @@ export function ApConfigView({
   onSaveRoom,
   onDeleteRoom,
 }: ApConfigViewProps) {
-  const { t, lang, setLang } = useI18n();
+  const { t, lang, setLang, languages } = useI18n();
   const [showPass, setShowPass] = useState(false);
   const [sending, setSending] = useState(false);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
@@ -108,8 +115,18 @@ export function ApConfigView({
   const [newDbName, setNewDbName] = useState('');
   const [newDbUrl, setNewDbUrl] = useState('');
   const [dbError, setDbError] = useState<string | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateResult, setUpdateResult] = useState<AppUpdateResult | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const remoteFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleCheckUpdate = async () => {
+    setCheckingUpdate(true);
+    setUpdateResult(null);
+    const result = await checkForAppUpdate(APP_VERSION);
+    setUpdateResult(result);
+    setCheckingUpdate(false);
+  };
 
   const resolvedExportId = devices.some((d) => d.id === selectedExportId)
     ? selectedExportId
@@ -967,7 +984,7 @@ export function ApConfigView({
               </span>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              {SUPPORTED_LANGUAGES.map((item) => {
+              {languages.map((item) => {
                 const selected = lang === item.code;
                 return (
                   <button
@@ -985,6 +1002,99 @@ export function ApConfigView({
                 );
               })}
             </div>
+          </div>
+
+          {/* App update checker (GitHub Releases) */}
+          <div className="p-3 border border-zinc-200 dark:border-zinc-800 rounded-xl space-y-2.5">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                  {t('ap.updateTitle')}
+                </div>
+                <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                  {t('ap.updateSubtitle', { version: `v${APP_VERSION}` })}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleCheckUpdate}
+                disabled={checkingUpdate}
+                className="shrink-0 min-h-[34px] px-3 py-1.5 text-[11px] font-semibold bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 hover:bg-zinc-800 dark:hover:bg-white rounded-lg flex items-center gap-1.5 disabled:opacity-60 cursor-pointer transition-colors"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${checkingUpdate ? 'animate-spin' : ''}`} />
+                <span>{checkingUpdate ? t('ap.updateChecking') : t('ap.updateCheck')}</span>
+              </button>
+            </div>
+
+            {updateResult && updateResult.status === 'update_available' && (
+              <div className="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 space-y-2">
+                <div className="text-xs font-semibold text-emerald-900 dark:text-emerald-200 flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span>{t('ap.updateAvailable', { version: updateResult.tagName })}</span>
+                </div>
+                {updateResult.body && (
+                  <p className="text-[11px] text-emerald-800/90 dark:text-emerald-300/90 whitespace-pre-line line-clamp-4">
+                    {updateResult.body}
+                  </p>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  {updateResult.apkUrl && (
+                    <a
+                      href={updateResult.apkUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="min-h-[34px] px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-semibold inline-flex items-center gap-1.5"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>{t('ap.updateDownloadApk')}</span>
+                    </a>
+                  )}
+                  <a
+                    href={updateResult.releaseUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="min-h-[34px] px-3 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-700 text-emerald-900 dark:text-emerald-200 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-[11px] font-semibold inline-flex items-center gap-1.5"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>{t('ap.updateOpenRelease')}</span>
+                  </a>
+                </div>
+              </div>
+            )}
+
+            {updateResult && updateResult.status === 'up_to_date' && (
+              <div className="text-[11px] text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                <span>{t('ap.updateUpToDate', { version: `v${APP_VERSION}` })}</span>
+              </div>
+            )}
+
+            {updateResult &&
+              (updateResult.status === 'no_release' ||
+                updateResult.status === 'rate_limited' ||
+                updateResult.status === 'error') && (
+                <div className="text-[11px] text-amber-800 dark:text-amber-300 flex flex-wrap items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      {updateResult.status === 'no_release'
+                        ? t('ap.updateNoRelease')
+                        : updateResult.status === 'rate_limited'
+                        ? t('ap.updateRateLimited')
+                        : t('ap.updateError')}
+                    </span>
+                  </span>
+                  <a
+                    href={RELEASES_PAGE_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-semibold underline underline-offset-2 inline-flex items-center gap-1"
+                  >
+                    <span>{t('ap.updateOpenRelease')}</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                </div>
+              )}
           </div>
 
           <div className="p-3 border border-zinc-200 dark:border-zinc-800 rounded-xl space-y-2">

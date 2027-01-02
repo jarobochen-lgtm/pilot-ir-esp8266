@@ -21,7 +21,6 @@
   "app.understand": "Зрозуміло",
   "app.language": "Мова",
   "app.languageName": "Українська",
-
   "nav.remote": "Пульт",
   "nav.remoteMobile": "Пульт",
   "nav.learn": "Навчання ІЧ",
@@ -33,7 +32,6 @@
   "nav.firmwareMobile": "Код .ino",
   "nav.simulator": "Симулятор PWA",
   "nav.simulatorMobile": "Симулятор",
-
   "plural.remote_one": "{count} пульт",
   "plural.remote_few": "{count} пульти",
   "plural.remote_many": "{count} пультів",
@@ -62,7 +60,6 @@
   "plural.binding_few": "{count} кнопках",
   "plural.binding_many": "{count} кнопках",
   "plural.binding_other": "{count} кнопках",
-
   "ac.off": "ВИМК",
   "ac.fan": "Вентил.",
   "ac.swing": "Жалюзі",
@@ -77,7 +74,6 @@
   "ac.fan.low": "Низький",
   "ac.fan.medium": "Середній",
   "ac.fan.high": "Високий",
-
   "conn.title": "Підключення ESP8266",
   "conn.subtitle": "Виберіть режим роботи або перевірте IP-адресу модуля у вашій мережі Wi-Fi.",
   "conn.modeLabel": "Режим роботи",
@@ -95,7 +91,6 @@
   "conn.infoStaIp": "IP STA (роутер)",
   "conn.infoMdns": "mDNS",
   "conn.infoUptime": "Час роботи",
-
   "remote.allRooms": "Усі",
   "remote.roomsBtn": "Кімнати",
   "remote.roomsBtnStudio": "Кімнати / ESP",
@@ -221,7 +216,6 @@
   "remote.logsEmpty": "Натисніть будь-яку кнопку на пульті, щоб надіслати ІЧ-сигнал і переглянути деталі.",
   "remote.logsOk": "OK",
   "remote.logsErr": "Помилка",
-
   "grid.spacerLabel": "Відступ",
   "grid.spacerLong": "Порожнє поле (відступ)",
   "grid.spacerHiddenHint": "Приховано поза редагуванням",
@@ -311,7 +305,6 @@
   "grid.bits2Aria": "Біти 2",
   "grid.prontoLabel": "Вставте Pronto HEX (0000 ...)",
   "grid.decode": "Декодувати",
-
   "extras.macros": "Макроси",
   "extras.sleepTimer": "Таймер сну",
   "extras.timerRemaining": "Таймер {time}",
@@ -347,7 +340,6 @@
   "extras.timerSetPreview": "Запущено перегляд таймера ({minutes} хв).",
   "extras.timerSetError": "Не вдалося запланувати таймер на ESP8266.",
   "extras.timerActiveLabel": "Відлік ESP8266",
-
   "rooms.modalTitle": "Кімнати та адреси ESP8266",
   "rooms.modalSubtitle": "Призначте окремий модуль ESP8266 для кожної кімнати.",
   "rooms.empty": "Ще немає збережених кімнат. Додайте першу кімнату нижче.",
@@ -368,7 +360,6 @@
   "rooms.errEmpty": "Назва кімнати не може бути порожньою.",
   "rooms.errEmptyNew": "Введіть назву кімнати (напр. Кухня, Кабінет).",
   "rooms.errDuplicate": "Кімната з такою назвою вже існує.",
-
   "learn.title": "Навчання ІЧ-кодів з оригінального пульта",
   "learn.subtitle": "Приймач TSOP4838 / VS1838B захоплює імпульси 38 кГц через ESP8266.",
   "learn.startListen": "Почати прослуховування",
@@ -406,7 +397,6 @@
   "learn.newBtnPlaceholder": "напр. HDMI 2 або Smart TV",
   "learn.saveBtn": "Зберегти код на пульт",
   "learn.savedMsg": "Збережено сигнал {protocol} ({code}) у «{device}».",
-
   "ap.titlePilot": "Wi-Fi (AP) та апаратні параметри ESP8266",
   "ap.titleStudio": "Налаштування точки доступу (AP) ESP8266",
   "ap.subtitle": "ESP8266 створює власну мережу Wi-Fi. Підключіть телефон, щоб керувати пристроями без роутера й інтернету.",
@@ -482,6 +472,17 @@
   "ap.prefsTitle": "Параметри та оновлення OTA",
   "ap.langTitle": "Мова інтерфейсу",
   "ap.langSubtitle": "Версія застосунку {version}. Додаткові мови завантажуються за потреби.",
+  "ap.updateTitle": "Оновлення додатку",
+  "ap.updateSubtitle": "Перевірте на GitHub Releases, чи є новіша версія (поточна: {version}).",
+  "ap.updateCheck": "Перевірити оновлення",
+  "ap.updateChecking": "Перевірка...",
+  "ap.updateAvailable": "Доступна нова версія: {version}",
+  "ap.updateUpToDate": "У вас найновіша версія ({version}).",
+  "ap.updateNoRelease": "На GitHub ще немає опублікованих релізів.",
+  "ap.updateRateLimited": "Перевищено ліміт запитів GitHub API. Спробуйте пізніше.",
+  "ap.updateError": "Не вдалося перевірити оновлення (офлайн або помилка GitHub).",
+  "ap.updateDownloadApk": "Завантажити APK",
+  "ap.updateOpenRelease": "Відкрити на GitHub",
   "ap.hapticsTitle": "Вібрація (гаптика)",
   "ap.hapticsSubtitle": "Короткий імпульс під час надсилання і довший під час захоплення ІЧ.",
   "ap.hapticsTest": "Тест",
@@ -499,7 +500,6 @@
   "ap.otaDescPrefix": "Завантажте файл",
   "ap.otaDescMid": "у браузері без кабелю USB за адресою",
   "ap.otaDescIde": "(або через мережевий порт Arduino IDE",
-
   "fw.title": "Прошивка ESP8266 ({file})",
   "fw.copy": "Копіювати",
   "fw.copied": "Скопійовано",
@@ -532,7 +532,18 @@
   "fw.step4Or": "(або",
   "fw.step5Prefix": "Подальші оновлення можна завантажувати без дротів (OTA) на",
   "fw.step5Mid": "(або за IP) чи безпосередньо з Arduino IDE (мережевий порт",
-
+  "fw.svg.title": "Схема підключення — ESP8266, ІЧ-передавач і приймач",
+  "fw.svg.rxSubtitle": "ІЧ-приймач {khz} кГц",
+  "fw.svg.ledLabel": "D1  ІЧ-LED 940 нм",
+  "fw.svg.foot1": "* R2 обмежує струм ІЧ-світлодіода (зазвичай 10–47 Ω при +5 В). Без R2 діод і транзистор можуть згоріти.",
+  "fw.svg.foot2": "Спільна маса для ESP8266, емітера Q1 і TSOP4838. Активні піни: TX {tx} / RX {rx}.",
+  "fw.svg.customBoard": "Власні GPIO",
+  "fw.svg.examplesLabel": "Приклади пінів GPIO:",
+  "fw.svg.exampleDefault": "NodeMCU / D1 Mini (D2 / D5)",
+  "fw.svg.exampleAltPins": "NodeMCU альт. (D6 / D7)",
+  "fw.svg.exampleEsp01": "ESP-01 (GPIO2 / GPIO0)",
+  "fw.svg.exampleCustom": "Власні (GPIO12 / GPIO13)",
+  "fw.svg.pinConflict": "Увага: TX і RX призначено на один пін (GPIO{pin}). Виберіть два різні піни.",
   "sim.title": "Симулятор застосунку PWA для Android",
   "sim.subtitle": "Перегляд іконки на головному екрані, запуску без панелі браузера (Standalone), офлайн-режиму та редагування розкладки кнопок.",
   "sim.wifiOffline": "Wi-Fi: {ssid} (Без інтернету)",
@@ -568,14 +579,12 @@
   "sim.manifestIcons": "Іконки Android / iOS",
   "sim.manifestLayoutEdit": "Редагування розкладки кнопок",
   "sim.manifestLayoutEditVal": "Перетягування або стрілки ← → · 5 ширин · 4 висоти",
-
   "importModal.title": "Виберіть пульти для імпорту",
   "importModal.file": "Файл: {name}",
   "importModal.selected": "Вибрано:",
   "importModal.selectAll": "Вибрати всі",
   "importModal.deselectAll": "Зняти вибір",
   "importModal.confirm": "Імпортувати ({count})",
-
   "dbModal.title": "Оглядач баз ІЧ-пультів",
   "dbModal.subtitle": "Пошук файлів .ir (Flipper Zero) та .json і вибір окремих кодів",
   "dbModal.selectSourceAria": "Вибрати базу пультів",
@@ -599,7 +608,6 @@
   "dbModal.backToList": "Назад до списку",
   "dbModal.appendToActive": "Додати до «{name}» ({count})",
   "dbModal.importAsNew": "Імпортувати як новий ({count})",
-
   "pwa.install": "Встановити застосунок (PWA)",
   "pwa.installIos": "Встановити на iPhone / iPad",
   "pwa.installAndroid": "Встановити на Android (PWA)",
@@ -608,10 +616,12 @@
   "pwa.iosStep2Action": "На початковий екран",
   "pwa.androidStep1Prefix": "Chrome →",
   "pwa.androidStep1Action": "Установити застосунок",
-
   "tpl.tv_samsung.label": "TV Samsung (SAMSUNG)",
   "tpl.tv_samsung.defaultName": "Телевізор Samsung",
   "tpl.tv_samsung.description": "Живлення, гучність, канали, навігація D-Pad, HDMI, Smart",
+  "tpl.tv_samsung_aa59.label": "TV Samsung AA59 / UN60JU (SAMSUNG)",
+  "tpl.tv_samsung_aa59.defaultName": "Samsung UN60JU (AA59)",
+  "tpl.tv_samsung_aa59.description": "Повна розкладка AA59-00483A: цифри, VOL/P, D-Pad, A/B/C/D та медіа",
   "tpl.tv_lg.label": "TV LG (NEC)",
   "tpl.tv_lg.defaultName": "Телевізор LG",
   "tpl.tv_lg.description": "Стандартні коди LG NEC: живлення, D-Pad, гучність, канали, Home",

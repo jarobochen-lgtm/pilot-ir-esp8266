@@ -33,7 +33,7 @@ export function LearnView({
   onAssignSignal,
   hapticsEnabled,
 }: LearnViewProps) {
-  const { t } = useI18n();
+  const { t, intlLocale } = useI18n();
   const [listening, setListening] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string>('');
   const [captured, setCaptured] = useState<CapturedSignal | null>(null);
@@ -90,7 +90,7 @@ export function LearnView({
           setCaptured({
             ...res.data,
             raw: Array.isArray(res.data.raw) ? res.data.raw : [],
-            timestamp: new Date().toLocaleTimeString('pl-PL'),
+            timestamp: new Date().toLocaleTimeString(intlLocale),
           });
           setListening(false);
           hapticCapture(hapticsEnabled);
@@ -105,7 +105,7 @@ export function LearnView({
       cancelled = true;
       window.clearInterval(interval);
     };
-  }, [listening, targetConnection, hapticsEnabled]);
+  }, [listening, targetConnection, hapticsEnabled, intlLocale, t]);
 
   const handleStartListen = async () => {
     setSavedNotice(null);
@@ -142,7 +142,7 @@ export function LearnView({
       code: parsed.signal.code,
       bits: parsed.signal.bits,
       raw: parsed.signal.raw ?? [],
-      timestamp: new Date().toLocaleTimeString('pl-PL'),
+      timestamp: new Date().toLocaleTimeString(intlLocale),
     });
     if (!newButtonLabel.trim()) {
       setNewButtonLabel('Pronto IR');
