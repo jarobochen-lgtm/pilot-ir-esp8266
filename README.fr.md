@@ -1,6 +1,6 @@
 # IR Pilot / IR Studio — télécommande IR avec ESP8266
 
-[Polski](README.md) · [English](README.en.md) · [Deutsch](README.de.md) · [Українська](README.uk.md)
+[Polski](README.md) · [English](README.en.md) · [Deutsch](README.de.md) · [Українська](README.uk.md) · [Español](README.es.md) · [Português](README.pt.md) · [Italiano](README.it.md)
 
 Une télécommande infrarouge (IR) universelle sous forme d'application
 web/PWA et Android (Capacitor), fonctionnant avec un module **ESP8266**

@@ -1,6 +1,6 @@
 # IR Pilot / IR Studio — ІЧ-пульт з ESP8266
 
-[Polski](README.md) · [English](README.en.md) · [Deutsch](README.de.md) · [Français](README.fr.md)
+[Polski](README.md) · [English](README.en.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [Español](README.es.md) · [Português](README.pt.md) · [Italiano](README.it.md)
 
 Універсальний інфрачервоний (ІЧ) пульт у вигляді веб/PWA- та
 Android-застосунку (Capacitor), який працює з модулем **ESP8266** у

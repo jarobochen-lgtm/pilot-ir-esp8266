@@ -1,6 +1,6 @@
 # IR Pilot / IR Studio — IR-Fernbedienung mit ESP8266
 
-[Polski](README.md) · [English](README.en.md) · [Français](README.fr.md) · [Українська](README.uk.md)
+[Polski](README.md) · [English](README.en.md) · [Français](README.fr.md) · [Українська](README.uk.md) · [Español](README.es.md) · [Português](README.pt.md) · [Italiano](README.it.md)
 
 Eine universelle Infrarot-Fernbedienung (IR) als Web-/PWA- und
 Android-App (Capacitor), die mit einem **ESP8266**-Modul im
