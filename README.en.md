@@ -20,9 +20,19 @@ no code writing required.
 - Macros, sleep timer running on the ESP8266, favorites, edit lock,
   keyboard shortcuts, night mode, vibration, Wake Lock
 - Module firmware update over OTA (`/update`)
-- Interface languages: Polish, English (EN), German (DE), French (FR)
-  and Ukrainian (UKR) — detected automatically, can also be chosen
-  manually
+- Interface languages (8): Polish, English (EN), German (DE),
+  French (FR), Ukrainian (UKR), Spanish (ES), Portuguese (PT)
+  and Italian (IT) — detected automatically, can also be chosen
+  manually; comments, the AP panel and messages in the generated
+  Arduino code are translated too
+- App update check in Settings — latest release from GitHub Releases,
+  changelog and APK download
+- Web remote stored on the ESP8266: upload remotes to the module as
+  full HTML (`/pilot.html`, 4 MB Flash boards such as NodeMCU/D1 Mini)
+  or lightweight JSON (`/remotes.json`, ESP-01 1 MB Flash), remote
+  selection, macros in HTML, LittleFS usage preview, file deletion,
+  quick links to `/pilot` and `/config`. On an existing module, upload
+  freshly generated firmware (`.ino`) once to enable the upload support
 - IP address and mDNS name validation in the configurator (hints and
   blocking of invalid values)
 - PWA (installable on your phone, works offline) and an Android version

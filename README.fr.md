@@ -26,9 +26,21 @@ firmware ESP8266 — sans avoir à écrire de code.
   verrouillage de l'édition, raccourcis clavier, mode nuit, vibration,
   Wake Lock
 - Mise à jour du firmware du module par OTA (`/update`)
-- Langues de l'interface : polonais, anglais (EN), allemand (DE),
-  français (FR) et ukrainien (UKR) — détection automatique, choix
-  manuel possible
+- Langues de l'interface (8) : polonais, anglais (EN), allemand (DE),
+  français (FR), ukrainien (UKR), espagnol (ES), portugais (PT)
+  et italien (IT) — détection automatique, choix manuel possible ;
+  commentaires, panneau AP et messages du code Arduino généré également
+  traduits
+- Vérification des mises à jour de l'application dans les Paramètres —
+  dernière version depuis GitHub Releases, description des changements
+  et téléchargement de l'APK
+- Télécommande web dans la mémoire de l'ESP8266 : envoi des télécommandes
+  en HTML complet (`/pilot.html`, modules 4 Mo Flash type NodeMCU/D1 Mini)
+  ou JSON léger (`/remotes.json`, ESP-01 1 Mo Flash), choix des
+  télécommandes, macros en HTML, aperçu de l'occupation LittleFS,
+  suppression de fichiers, liens rapides `/pilot` et `/config`. Sur un
+  module existant, téléverser une fois le firmware nouvellement généré
+  (`.ino`) pour activer la prise en charge de l'envoi
 - Validation des adresses IP et des noms mDNS dans le configurateur
   (aides et blocage des valeurs invalides)
 - PWA (installable sur le téléphone, fonctionne hors ligne) et version

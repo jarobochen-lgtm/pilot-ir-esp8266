@@ -19,9 +19,19 @@ Aplikacja zawiera konfigurator modułu oraz generator firmware dla ESP8266.
 - Makra, timer uśpienia liczony na ESP8266, ulubione, blokada edycji,
   skróty klawiaturowe, tryb nocny, wibracje, Wake Lock
 - Aktualizacja firmware modułu przez OTA (`/update`)
-- Wersje językowe interfejsu: polska, angielska (EN), niemiecka (DE),
-  francuska (FR) i ukraińska (UKR) — język wykrywany automatycznie,
-  można też wybrać ręcznie
+- Wersje językowe interfejsu (8): polska, angielska (EN), niemiecka (DE),
+  francuska (FR), ukraińska (UKR), hiszpańska (ES), portugalska (PT)
+  i włoska (IT) — język wykrywany automatycznie, można też wybrać ręcznie;
+  komentarze, panel AP i komunikaty generowanego kodu Arduino również
+  w tych językach
+- Sprawdzanie aktualizacji aplikacji w Ustawieniach — najnowsze wydanie
+  z GitHub Releases, opis zmian i pobranie APK
+- Pilot WWW w pamięci ESP8266: wgranie pilotów do modułu jako pełny
+  HTML (`/pilot.html`, moduły 4 MB Flash, np. NodeMCU/D1 Mini) albo lekki
+  JSON (`/remotes.json`, ESP-01 1 MB Flash), wybór pilotów, makra w HTML,
+  podgląd zajętości LittleFS, usuwanie plików, szybkie linki `/pilot`
+  i `/config`. Na istniejącym module trzeba jednorazowo wgrać nowo
+  wygenerowane oprogramowanie (`.ino`), aby włączyć obsługę wgrywania
 - Walidacja adresów IP i nazw mDNS w konfiguratorze (podpowiedzi
   i blokada błędnych wartości)
 - PWA (instalacja na telefonie, działanie offline) i wersja Android (APK

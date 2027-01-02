@@ -23,9 +23,20 @@ ESP8266-Firmware-Generator — ganz ohne Code schreiben zu müssen.
 - Makros, Sleep-Timer auf dem ESP8266, Favoriten, Bearbeitungssperre,
   Tastaturkürzel, Nachtmodus, Vibration, Wake Lock
 - Firmware-Update des Moduls per OTA (`/update`)
-- Oberflächensprachen: Polnisch, Englisch (EN), Deutsch (DE),
-  Französisch (FR) und Ukrainisch (UKR) — automatische Erkennung,
-  auch manuell wählbar
+- Oberflächensprachen (8): Polnisch, Englisch (EN), Deutsch (DE),
+  Französisch (FR), Ukrainisch (UKR), Spanisch (ES), Portugiesisch (PT)
+  und Italienisch (IT) — automatische Erkennung, auch manuell wählbar;
+  Kommentare, AP-Panel und Meldungen im generierten Arduino-Code
+  ebenfalls übersetzt
+- Update-Prüfung der App in den Einstellungen — neueste Version von
+  GitHub Releases, Änderungsbeschreibung und APK-Download
+- Web-Fernbedienung im ESP8266-Speicher: Fernbedienungen als vollständiges
+  HTML (`/pilot.html`, 4-MB-Flash-Module wie NodeMCU/D1 Mini) oder
+  leichtes JSON (`/remotes.json`, ESP-01 1 MB Flash) hochladen, Auswahl
+  der Fernbedienungen, Makros in HTML, LittleFS-Belegung, Dateien löschen,
+  Schnelllinks zu `/pilot` und `/config`. Auf einem vorhandenen Modul
+  einmalig neu generierte Firmware (`.ino`) einspielen, um den Upload
+  zu aktivieren
 - Validierung von IP-Adressen und mDNS-Namen im Konfigurator (Hinweise
   und Blockieren ungültiger Werte)
 - PWA (auf dem Handy installierbar, funktioniert offline) und eine
