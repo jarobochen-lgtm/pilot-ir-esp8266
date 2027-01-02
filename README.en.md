@@ -1,6 +1,6 @@
 # IR Pilot / IR Studio — IR remote with ESP8266
 
-[Wersja polska](README.md)
+[Polski](README.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [Українська](README.uk.md)
 
 A universal infrared (IR) remote as a web/PWA and Android (Capacitor) app,
 working with an **ESP8266** module in Access Point (AP) mode.
