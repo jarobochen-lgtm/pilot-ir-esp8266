@@ -20,6 +20,11 @@ no code writing required.
 - Macros, sleep timer running on the ESP8266, favorites, edit lock,
   keyboard shortcuts, night mode, vibration, Wake Lock
 - Module firmware update over OTA (`/update`)
+- Interface languages: Polish, English (EN), German (DE), French (FR)
+  and Ukrainian (UKR) — detected automatically, can also be chosen
+  manually
+- IP address and mDNS name validation in the configurator (hints and
+  blocking of invalid values)
 - PWA (installable on your phone, works offline) and an Android version
   (APK built with GitHub Actions)
 

@@ -19,6 +19,11 @@ Aplikacja zawiera konfigurator modułu oraz generator firmware dla ESP8266.
 - Makra, timer uśpienia liczony na ESP8266, ulubione, blokada edycji,
   skróty klawiaturowe, tryb nocny, wibracje, Wake Lock
 - Aktualizacja firmware modułu przez OTA (`/update`)
+- Wersje językowe interfejsu: polska, angielska (EN), niemiecka (DE),
+  francuska (FR) i ukraińska (UKR) — język wykrywany automatycznie,
+  można też wybrać ręcznie
+- Walidacja adresów IP i nazw mDNS w konfiguratorze (podpowiedzi
+  i blokada błędnych wartości)
 - PWA (instalacja na telefonie, działanie offline) i wersja Android (APK
   budowane w GitHub Actions)
 
